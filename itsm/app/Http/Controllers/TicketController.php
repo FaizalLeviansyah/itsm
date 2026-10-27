@@ -126,6 +126,7 @@ class TicketController extends Controller
             'category', 
             'company',
             'vendor',
+            'approvals.requester',
             'attachments' => function ($q) {
                 $q->whereNull('ticket_comment_id');
             }
@@ -533,14 +534,15 @@ class TicketController extends Controller
         return view('tickets.show', compact('ticket', 'technicians', 'cannedResponses', 'vendors'));
     }
 
-   public function assign(Request $request, Ticket $ticket)
+  public function assign(Request $request, Ticket $ticket)
     {
         $request->validate([
-            'assigned_to' => 'required',
-            'note' => 'nullable|string|max:500'
+            'assigned_to' => 'nullable',
+            'vendor_id'   => 'nullable|exists:vendors,id', // Validasi vendor_id
+            'note'        => 'nullable|string|max:500'
         ]);
 
-        $assignedIds = is_array($request->assigned_to) ? $request->assigned_to : [$request->assigned_to];
+        $assignedIds = $request->filled('assigned_to') ? (is_array($request->assigned_to) ? $request->assigned_to : [$request->assigned_to]) : [];
 
         foreach ($assignedIds as $userId) {
             $targetUser = User::find($userId);
@@ -553,6 +555,10 @@ class TicketController extends Controller
         }
 
         $oldAssignee = $ticket->assigned_to;
+        $oldVendorId = $ticket->vendor_id;
+        
+        // AMBIL DATA VENDOR_ID DARI REQUEST (Bisa null jika dilepas atau tidak dipilih)
+        $newVendorId = $request->filled('vendor_id') ? $request->vendor_id : null;
 
         if (count($assignedIds) > 1 && Auth::user()->role === 'admin') {
             $ticket->assignedTechnicians()->sync($assignedIds);
@@ -560,56 +566,58 @@ class TicketController extends Controller
             $ticket->update([
                 'assigned_by' => Auth::id(),
                 'assigned_at' => now(),
-                'status' => 'assigned',
+                'status'      => 'assigned',
                 'assigned_to' => null, 
+                'vendor_id'   => $newVendorId, // <-- SIMPAN VENDOR ID DI SINI
             ]);
 
             $technicianNames = User::whereIn('id', $assignedIds)->pluck('name')->implode(', ');
-            $historyNote = $request->note ?: "Multiple assigned to: {$technicianNames}";
+            $historyNote = $request->note ?: "Multiple assigned to: {$technicianNames}" . ($newVendorId ? " | Vendor: " . \App\Models\Vendor::find($newVendorId)?->name : "");
 
             TicketHistory::create([
                 'ticket_id' => $ticket->id,
-                'user_id'   => Auth::id(), // Pastikan murni mencatat ID user yang sedang login saat itu
+                'user_id'   => Auth::id(),
                 'field'     => 'assigned_to',
                 'old_value' => $oldAssignee ? User::find($oldAssignee)?->name : null,
-                'new_value' => Auth::user()->name, // Catat nama pelaku aktif
-                'note'      => $request->note ?: 'Ticket assigned by ' . Auth::user()->name,
+                'new_value' => Auth::user()->name,
+                'note'      => $historyNote,
             ]);
         } else {
-            $singleTargetId = $assignedIds[0];
-            $targetUser = User::find($singleTargetId);
+            $singleTargetId = !empty($assignedIds) ? $assignedIds[0] : $ticket->assigned_to;
+            $targetUser = $singleTargetId ? User::find($singleTargetId) : null;
 
-            if (method_exists($ticket, 'assignedTechnicians')) {
-                $ticket->assignedTechnicians()->sync([$singleTargetId]);
+            if (method_exists($ticket, 'assignedTechnicians') && !empty($assignedIds)) {
+                $ticket->assignedTechnicians()->sync($assignedIds);
             }
 
             $ticket->update([
                 'assigned_to' => $singleTargetId,
                 'assigned_by' => Auth::id(),
                 'assigned_at' => now(),
-                'status' => 'assigned',
+                'status'      => 'assigned',
+                'vendor_id'   => $newVendorId, // <-- SIMPAN VENDOR ID DI SINI
             ]);
 
-            $historyNote = $request->note ?: (Auth::user()->role === 'technician' ? 'Ticket reassigned to Admin' : 'Ticket assigned to technician');
+            $vendorName = $newVendorId ? (\App\Models\Vendor::find($newVendorId)?->name ?? 'Vendor') : 'Internal IT';
+            $historyNote = $request->note ?: ($newVendorId ? "Ticket delegated to vendor: {$vendorName}" : 'Ticket assignment updated');
 
             TicketHistory::create([
                 'ticket_id' => $ticket->id,
-                'user_id' => Auth::id(),
-                'field' => 'assigned_to',
+                'user_id'   => Auth::id(),
+                'field'     => 'assigned_to',
                 'old_value' => $oldAssignee ? User::find($oldAssignee)?->name : null,
-                'new_value' => $targetUser->name,
-                'note' => $historyNote,
+                'new_value' => $targetUser ? $targetUser->name : ($newVendorId ? $vendorName : 'Unassigned'),
+                'note'      => $historyNote,
             ]);
         }
 
         try {
-            $namesList = User::whereIn('id', $assignedIds)->pluck('name')->implode(', ');
-            $this->notifyAdminViaWa($ticket, 'Ticket Assigned', 'Assigned to: ' . $namesList . ($request->note ? "\nCatatan: " . $request->note : ""));
+            $this->notifyAdminViaWa($ticket, 'Ticket Assignment / Vendor Updated', $request->note ?? 'Updated via quick action');
         } catch (\Exception $e) {
             Log::error('WA Admin Alert Failed: ' . $e->getMessage());
         }
 
-        return back()->with('success', 'Ticket assigned successfully.');
+        return back()->with('success', 'Vendor & assignment updated successfully.');
     }
 
     public function updateStatus(Request $request, Ticket $ticket)
@@ -726,6 +734,7 @@ class TicketController extends Controller
             }
         }
 
+        
         if ($request->status === 'resolved') {
             if (empty(trim($request->resolution_notes))) {
                 return back()->with('error', 'Wajib memberikan catatan/komentar solusi sebelum menyelesaikan (Resolve) tiket.');
@@ -1087,6 +1096,7 @@ class TicketController extends Controller
             'category', 
             'company',
             'vendor',
+            'approvals.requester',
             'attachments' => function ($q) {
                 $q->whereNull('ticket_comment_id');
             }

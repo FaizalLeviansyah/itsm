@@ -32,22 +32,30 @@ class TicketNotification extends Notification implements ShouldQueue
         return ['database', 'mail', \App\Channels\WhatsAppChannel::class];
     }
 
-    public function toMail($notifiable): MailMessage
+   public function toMail($notifiable): MailMessage
     {
         $isRequester = ($notifiable->id === $this->ticket->requester_id);
         $isAdmin = ($notifiable->role === 'admin');
         
-        // 1. Dapatkan URL Logo Publik yang Valid (Gunakan URL Domain Aplikasi)
-        $logoUrl = config('app.url') . '/storage/companies/OZhBiZbGGW5cbErTTOVLpXHflaJcfZsM8ycrj1Ev.jpg';
+        // 1. Gunakan asset publik langsung dari folder public/images/
+        $logoUrl = asset('images/logo.png'); // Sesuaikan nama file logonya (.png atau .jpg)
 
         // 2. Susun Konteks Masalah Singkat untuk Preview Text di Inbox
         $issueContext = "Issue: " . $this->ticket->title . " (" . ($this->ticket->vessel_name ?: ($this->ticket->location ?: 'Office')) . ")";
 
+       // Menggunakan logo via CID Attachment bawaan Laravel Mail (Paling aman untuk Outlook)
+        // Pastikan file logonya ada di public/images/logo.png
+        $logoPath = public_path('images/logo.png');
+
         $mail = (new MailMessage)
             ->subject($this->getSubject($isRequester))
-            ->line($issueContext) // Dipasang paling atas agar terbaca di Mail Peek/Preview Text!
-            ->line("![Amarin Logo]({$logoUrl})");
+            ->line($issueContext);
 
+        // Jika file logo fisik ada di folder public/images/logo.png, embed secara langsung:
+        if (file_exists($logoPath)) {
+            $mail->line(new \Illuminate\Support\HtmlString('<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="margin-bottom: 20px;"><tr><td align="center"><img src="data:image/png;base64,' . base64_encode(file_get_contents($logoPath)) . '" width="120" alt="Amarin Logo" style="width: 120px !important; max-width: 120px !important; height: auto !important; display: block; border: 0; outline: none;"></td></tr></table>'));
+        }
+            
         switch ($this->type) {
             case 'created':
                 if ($isRequester) {

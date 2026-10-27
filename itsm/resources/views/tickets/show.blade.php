@@ -363,92 +363,119 @@
         @endif
 
         <!-- Activity & Comments -->
+        <!-- Activity & Comments -->
         <div class="bg-white rounded-xl border border-gray-100 p-6">
             <div class="flex items-center justify-between mb-5">
                 <div class="flex items-center gap-2">
                     <div class="w-8 h-8 bg-gray-100 rounded-lg flex items-center justify-center"><i class="fas fa-history text-gray-500 text-sm"></i></div>
                     <h3 class="text-base font-semibold text-gray-900">Activity & Conversation</h3>
                 </div>
+                <!-- Opsi Toggle Filter Urutan -->
+                <div class="flex items-center gap-1 bg-gray-100 p-1 rounded-lg text-xs font-semibold">
+                    <button type="button" id="btn-newest" onclick="setActivityOrder('newest')" class="px-2.5 py-1 rounded-md bg-white text-gray-800 shadow-xs transition">Newest</button>
+                    <button type="button" id="btn-oldest" onclick="setActivityOrder('oldest')" class="px-2.5 py-1 rounded-md text-gray-500 hover:text-gray-800 transition">Oldest</button>
+                </div>
             </div>
 
-            <div class="space-y-4 mb-6">
-                @foreach($ticket->histories->take(5) as $history)
-                <div class="flex gap-3">
-                    <div class="w-8 h-8 bg-blue-50 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5">
-                        <i class="fas fa-bolt text-blue-500 text-xs"></i>
-                    </div>
-                    <div class="flex-1 bg-blue-50/50 border border-blue-100 rounded-lg p-3">
-                        <p class="text-sm text-gray-700">
-                            <!-- Amankan history user -->
-                            <span class="font-medium">{{ $history->user?->name ?? 'System / User Terhapus' }}</span> •
-                            @if($history->field === 'status') changed status to 
-                                <span class="font-medium">
-                                    {{ $history->new_value === 'resolved' ? 'Resolved (waiting User Confirmation)' : ucfirst(str_replace('_',' ',$history->new_value)) }}
-                                </span>
-                            @elseif($history->field === 'assigned_to') assigned to <span class="font-medium">{{ $history->new_value }}</span>
-                            @else {{ $history->note ?? "updated {$history->field}" }}
-                            @endif
-                        </p>
-                        <p class="text-xs text-gray-400 mt-1">{{ $history->created_at->diffForHumans() }}</p>
-                    </div>
-                </div>
-                @endforeach
+            <div id="activity-container" class="space-y-4 mb-6" data-order="newest">
+                @php
+                    $combinedActivities = collect();
+                    
+                    foreach($ticket->histories as $history) {
+                        $combinedActivities->push([
+                            'type' => 'history',
+                            'time' => $history->created_at,
+                            'data' => $history
+                        ]);
+                    }
+                    
+                    foreach($ticket->comments as $comment) {
+                        $combinedActivities->push([
+                            'type' => 'comment',
+                            'time' => $comment->created_at,
+                            'data' => $comment
+                        ]);
+                    }
+                    
+                    // Default awal load: Newest first (terbaru di atas)
+                    $sortedActivities = $combinedActivities->sortByDesc('time');
+                    $totalActivities = $sortedActivities->count();
+                @endphp
 
-                @foreach($ticket->comments as $comment)
-                <div class="flex gap-3">
-                    <div class="w-8 h-8 {{ $comment->is_internal ? 'bg-amber-100' : 'bg-gray-100' }} rounded-full flex items-center justify-center flex-shrink-0 mt-0.5">
-                        <span class="text-[10px] font-bold {{ $comment->is_internal ? 'text-amber-700' : 'text-gray-600' }}">{{ strtoupper(substr($comment->user?->name ?? 'NA', 0, 2)) }}</span>
-                    </div>
-                    <div class="flex-1 {{ $comment->is_internal ? 'bg-amber-50 border-amber-100' : 'bg-gray-50 border-gray-100' }} border rounded-lg p-3">
-                        <div class="flex items-center gap-2 mb-1">
-                            <span class="text-sm font-medium text-gray-800">{{ $comment->user?->name ?? 'User Non-Aktif' }}</span>
-                            @if($comment->is_internal)<span class="text-[10px] bg-amber-200 text-amber-800 px-1.5 py-0.5 rounded font-medium">Internal</span>@endif
-                            <span class="text-xs text-gray-400">{{ $comment->created_at->diffForHumans() }}</span>
-                        </div>
-                        
-                        {{-- Isi Komentar --}}
-                        <p class="text-sm text-gray-700 whitespace-pre-wrap mb-2">{{ $comment->comment }}</p>
+                @foreach($sortedActivities as $index => $activity)
+                    @php
+                        // Hitung nomor urut: Jika newest, nomor terbesar di atas. Jika oldest, nomor 1 dari atas.
+                        $itemNumber = $totalActivities - $index; 
+                    @endphp
 
-                        {{-- Preview Lampiran (Attachment) Milik Komentar Ini --}}
-                        @if($comment->attachments && $comment->attachments->count() > 0)
-                        <div class="mt-2 pt-2 border-t border-gray-200/60 flex flex-wrap gap-2">
-                            @foreach($comment->attachments as $att)
-                                @php
-                                    $ext = strtolower(pathinfo($att->path, PATHINFO_EXTENSION));
-                                    $viewUrl = route('tickets.attachment.download', ['ticketId' => $ticket->id, 'attachmentId' => $att->id, 'mode' => 'view']);
-                                    $downloadUrl = route('tickets.attachment.download', ['ticketId' => $ticket->id, 'attachmentId' => $att->id]);
-                                    $isImg = in_array($ext, ['jpg', 'jpeg', 'png', 'gif', 'webp']);
-                                    $isVideo = in_array($ext, ['mp4', 'mov', 'avi', 'mkv']);
-                                @endphp
-
-                                <div class="relative group bg-white border border-gray-200 rounded-md p-1.5 flex items-center gap-2 shadow-sm">
-                                    @if($isImg)
-                                        <a href="{{ $viewUrl }}" target="_blank" class="block w-10 h-10 overflow-hidden rounded flex-shrink-0">
-                                            <img src="{{ $viewUrl }}" class="w-full h-full object-cover">
-                                        </a>
-                                    @elseif($isVideo)
-                                        <div class="w-10 h-10 bg-purple-50 rounded flex items-center justify-center text-purple-600 flex-shrink-0">
-                                            <i class="fas fa-video text-xs"></i>
-                                        </div>
-                                    @else
-                                        <div class="w-10 h-10 bg-gray-50 rounded flex items-center justify-center text-gray-500 flex-shrink-0">
-                                            <i class="fas fa-file-archive text-xs"></i>
-                                        </div>
+                    @if($activity['type'] === 'history')
+                        @php $history = $activity['data']; @endphp
+                        <div class="activity-item flex gap-3" data-timestamp="{{ $history->created_at->timestamp }}">
+                            <!-- Badge Nomor Urut -->
+                            <div class="w-8 h-8 bg-blue-600 text-white rounded-full flex items-center justify-center font-bold text-xs shrink-0 mt-0.5 shadow-xs">
+                                <span class="activity-num">{{ $itemNumber }}</span>
+                            </div>
+                            <div class="flex-1 bg-blue-50/50 border border-blue-100 rounded-lg p-3">
+                                <p class="text-sm text-gray-700">
+                                    <span class="font-medium">{{ $history->user?->name ?? 'System / User Terhapus' }}</span> •
+                                    @if($history->field === 'status') changed status to 
+                                        <span class="font-medium">
+                                            {{ $history->new_value === 'resolved' ? 'Resolved (waiting User Confirmation)' : ucfirst(str_replace('_',' ',$history->new_value)) }}
+                                        </span>
+                                    @elseif($history->field === 'assigned_to') assigned to <span class="font-medium">{{ $history->new_value }}</span>
+                                    @else {{ $history->note ?? "updated {$history->field}" }}
                                     @endif
-                                    
-                                    <div class="text-xs pr-1">
-                                        <a href="{{ $downloadUrl }}" class="font-medium text-gray-700 hover:text-blue-600 truncate max-w-[130px] block" title="{{ $att->original_name }}">
-                                            {{ $att->original_name }}
-                                        </a>
-                                        <span class="text-[10px] uppercase text-gray-400">(.{{ $ext }})</span>
-                                    </div>
-                                </div>
-                            @endforeach
+                                </p>
+                                <p class="text-xs text-gray-400 mt-1">{{ $history->created_at->diffForHumans() }}</p>
+                            </div>
                         </div>
-                        @endif
+                    @else
+                        @php $comment = $activity['data']; @endphp
+                        <div class="activity-item flex gap-3" data-timestamp="{{ $comment->created_at->timestamp }}">
+                            <!-- Badge Nomor Urut Komentar -->
+                            <div class="w-8 h-8 {{ $comment->is_internal ? 'bg-amber-600' : 'bg-gray-700' }} text-white rounded-full flex items-center justify-center font-bold text-xs shrink-0 mt-0.5 shadow-xs">
+                                <span class="activity-num">{{ $itemNumber }}</span>
+                            </div>
+                            <div class="flex-1 {{ $comment->is_internal ? 'bg-amber-50 border-amber-100' : 'bg-gray-50 border-gray-100' }} border rounded-lg p-3">
+                                <div class="flex items-center gap-2 mb-1">
+                                    <span class="text-sm font-medium text-gray-800">{{ $comment->user?->name ?? 'User Non-Aktif' }}</span>
+                                    @if($comment->is_internal)<span class="text-[10px] bg-amber-200 text-amber-800 px-1.5 py-0.5 rounded font-medium">Internal</span>@endif
+                                    <span class="text-xs text-gray-400">{{ $comment->created_at->diffForHumans() }}</span>
+                                </div>
+                                <p class="text-sm text-gray-700 whitespace-pre-wrap mb-2">{{ $comment->comment }}</p>
 
-                    </div>
-                </div>
+                                @if($comment->attachments && $comment->attachments->count() > 0)
+                                <div class="mt-2 pt-2 border-t border-gray-200/60 flex flex-wrap gap-2">
+                                    @foreach($comment->attachments as $att)
+                                        @php
+                                            $ext = strtolower(pathinfo($att->path, PATHINFO_EXTENSION));
+                                            $viewUrl = route('tickets.attachment.download', ['ticketId' => $ticket->id, 'attachmentId' => $att->id, 'mode' => 'view']);
+                                            $downloadUrl = route('tickets.attachment.download', ['ticketId' => $ticket->id, 'attachmentId' => $att->id]);
+                                            $isImg = in_array($ext, ['jpg', 'jpeg', 'png', 'gif', 'webp']);
+                                        @endphp
+                                        <div class="relative group bg-white border border-gray-200 rounded-md p-1.5 flex items-center gap-2 shadow-sm">
+                                            @if($isImg)
+                                                <a href="{{ $viewUrl }}" target="_blank" class="block w-10 h-10 overflow-hidden rounded flex-shrink-0">
+                                                    <img src="{{ $viewUrl }}" class="w-full h-full object-cover">
+                                                </a>
+                                            @else
+                                                <div class="w-10 h-10 bg-gray-50 rounded flex items-center justify-center text-gray-500 flex-shrink-0">
+                                                    <i class="fas fa-file-archive text-xs"></i>
+                                                </div>
+                                            @endif
+                                            <div class="text-xs pr-1">
+                                                <a href="{{ $downloadUrl }}" class="font-medium text-gray-700 hover:text-blue-600 truncate max-w-[130px] block" title="{{ $att->original_name }}">
+                                                    {{ $att->original_name }}
+                                                </a>
+                                                <span class="text-[10px] uppercase text-gray-400">(.{{ $ext }})</span>
+                                            </div>
+                                        </div>
+                                    @endforeach
+                                </div>
+                                @endif
+                            </div>
+                        </div>
+                    @endif
                 @endforeach
             </div>
 
@@ -471,17 +498,17 @@
                         <span class="text-[10px] font-bold text-brand-700">{{ strtoupper(substr(Auth::user()->name, 0, 2)) }}</span>
                     </div>
                     <div class="flex-1">
-                        <textarea name="comment" id="comment-box" rows="3" required class="w-full border border-gray-200 rounded-lg px-4 py-3 text-sm focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500" placeholder="Write a note or reply..."></textarea>
-                        
-                        <!-- AREA UPLOAD ATTACHMENT KOMENTAR -->
+                        <textarea name="comment" id="comment-box" rows="3" required class="w-full border border-gray-200 rounded-lg px-4 py-3 text-sm focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500" placeholder="Write a note or reply... (Tip: You can Ctrl+V paste image from WhatsApp directly here!)"></textarea>
+                        <p class="text-[10px] text-brand-600 font-medium mt-1">💡 Tips: Langsung tekan <strong>Ctrl + V</strong> di dalam kotak balasan untuk melampirkan gambar (IMG, PDF, dll.) bahkan tanpa harus di-download terlebih dahulu dari WhatsApp Desktop.</p>
+
                         <div class="mt-3">
                             <div class="border-2 border-dashed border-gray-200 rounded-lg p-4 text-center hover:border-brand-400 transition cursor-pointer relative group bg-gray-50/50">
                                 <div class="flex flex-col items-center justify-center pointer-events-none gap-1">
                                     <div class="flex items-center gap-2">
                                         <i class="fas fa-paperclip text-gray-400 group-hover:text-brand-500 transition"></i>
-                                        <p class="text-xs text-gray-600 font-medium">Click or drag files here to attach</p>
+                                        <p class="text-xs text-gray-600 font-medium">Click, drag files here, or <span class="text-brand-600 font-bold">Ctrl + V (Paste)</span> image directly</p>
                                     </div>
-                                    <p class="text-[10px] text-gray-400 font-medium">Support all file formats (ZIP, RAR, Photo, Video, Document)</p>
+                                    <p class="text-[10px] text-gray-400 font-medium">Support IMG, PDF, ZIP, RAR, Photo, Video, Document</p>
                                 </div>
                                 <input type="file" id="comment-file-upload" name="attachments[]" multiple class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" onchange="previewCommentFiles()">
                             </div>
@@ -509,21 +536,46 @@
     <!-- Sidebar -->
     <div class="space-y-5">
         <!-- Requester Info -->
-        <div class="bg-white rounded-xl border border-gray-100 p-5">
-            <p class="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-4">Requester Info</p>
-            <div class="flex items-center gap-3 mb-4">
-                @php
-                    $reqUser = $ticket->requester;
-                    $detailReqName = $reqUser?->name ?? 'Rinus Indra Komara';
-                @endphp
-                <div class="w-12 h-12 bg-brand-50 rounded-full flex items-center justify-center text-brand-600 font-bold text-sm">
-                    {{ strtoupper(substr($detailReqName, 0, 2)) }}
-                </div>
-                <div>
-                    <p class="text-sm font-bold text-gray-900">{{ $detailReqName }}</p>
-                    <p class="text-xs text-gray-500">{{ $reqUser?->job_title ?? ($reqUser?->position ?? 'HR Marine Manager') }}</p>
-                </div>
-            </div>
+       <!-- Requester Info (After) -->
+<div class="bg-white rounded-xl border border-gray-100 p-5">
+    <p class="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-4">Requester Info</p>
+    <div class="flex items-center gap-3 mb-4">
+       @php
+            $reqUser = $ticket->requester;
+            $detailReqName = $reqUser?->name ?? 'Unknown User';
+            
+            // 1. Ambil dari kolom vessel_name tiket
+            $vesselInfo = $ticket->vessel_name;
+            
+            // 2. Jika kosong, cek dari position user (misal "Vessel - MT Queen Protocol")
+            if (!$vesselInfo && str_contains($reqUser?->position ?? '', 'Vessel - ')) {
+                $vesselInfo = str_replace('Vessel - ', '', $reqUser->position);
+            }
+
+            // 3. Jika masih kosong, ekstrasi otomatis nama kapal dari Judul atau Deskripsi Tiket
+            if (!$vesselInfo) {
+                $textToScan = $ticket->title . ' ' . $ticket->description;
+                if (preg_match('/(Queen Protocol|Queen Century|Queen Majesty|Geraldine|Soviana|Eternal Oil \d?|EO2|QC|QM)/i', $textToScan, $matches)) {
+                    $vesselInfo = 'MT ' . ucwords(strtolower($matches[1]));
+                }
+            }
+        @endphp
+
+        <div class="w-12 h-12 bg-brand-50 rounded-full flex items-center justify-center text-brand-600 font-bold text-sm shrink-0">
+            {{ strtoupper(substr($detailReqName, 0, 2)) }}
+        </div>
+        <div class="overflow-hidden">
+            <p class="text-sm font-bold text-gray-900 truncate">{{ $detailReqName }}</p>
+            <p class="text-xs text-gray-500 truncate">{{ $reqUser?->job_title ?? ($reqUser?->position ?? 'Cadet') }}</p>
+            
+            <!-- BADGE VESSEL OTOMATIS MUNCUL -->
+            @if($vesselInfo)
+                <span class="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded mt-1">
+                    <i class="fas fa-ship text-[9px] text-amber-600"></i> Vessel: {{ $vesselInfo }}
+                </span>
+            @endif
+        </div>
+    </div>
             
            <div class="space-y-2 text-sm pt-3 border-t border-gray-100">
                 @php
@@ -539,6 +591,8 @@
                         $compColor = 'text-amber-500';
                     }
                 @endphp
+                <!-- Tambahkan di dalam file resources/views/tickets/show.blade.php pada bagian Sidebar Additional Info -->
+            <div class="space-y-2 text-sm pt-3 border-t border-gray-100">
                 <div class="flex justify-between items-center">
                     <span class="text-gray-500 text-xs">From Company</span>
                     <span class="font-bold text-xs text-right {{ $compColor }}">
@@ -546,13 +600,12 @@
                     </span>
                 </div>
 
-                <!-- Informasi Vendor / Third-Party yang Menangani Tiket -->
-                <!-- Label Informasi Vendor / Third-Party -->
+                <!-- INFORMASI VENDOR / THIRD-PARTY (Pemisahan KPI & Tracking Masa Depan) -->
                 @if($ticket->vendor)
                 <div class="bg-amber-50 p-3 rounded-xl border-2 border-amber-300 shadow-xs my-3">
                     <div class="flex items-center justify-between">
                         <span class="text-xs font-bold text-amber-900 uppercase tracking-wide flex items-center gap-1.5">
-                            <i class="fas fa-building-user text-amber-600"></i> Assigned Vendor
+                            <i class="fas fa-building-user text-amber-600"></i> Delegated Vendor KPI
                         </span>
                         <span class="px-2 py-0.5 rounded text-[10px] font-extrabold bg-amber-200 text-amber-900">3RD PARTY</span>
                     </div>
@@ -562,11 +615,12 @@
                             <span class="text-xs font-semibold text-amber-800">({{ $ticket->vendor->code }})</span>
                         @endif
                     </div>
-                    @if($ticket->vendor->contact_person || $ticket->vendor->phone)
-                        <div class="text-[11px] text-amber-800 mt-1 pt-1 border-t border-amber-200/60">
-                            PIC: {{ $ticket->vendor->contact_person ?? '-' }} ({{ $ticket->vendor->phone ?? '-' }})
-                        </div>
-                    @endif
+                    <div class="text-[11px] text-amber-800 mt-1 pt-1 border-t border-amber-200/60">
+                        PIC: {{ $ticket->vendor->contact_person ?? '-' }} ({{ $ticket->vendor->phone ?? '-' }})
+                    </div>
+                    <p class="text-[10px] text-amber-700 italic mt-1.5">
+                        ℹ️ Tiket ini dipisahkan dari KPI Internal Teknisi (Masuk ke metrik performa vendor).
+                    </p>
                 </div>
                 @endif
                 @if($reqUser?->department)
@@ -633,83 +687,131 @@
             @endif
 
             @php
-                $assignmentHistories = $ticket->histories->where('field', 'assigned_to')->sortByDesc('created_at');
+                // Urutkan dari yang terlama (pertama kali assign) ke terbaru agar nomor 1 adalah awal
+                $assignmentHistories = $ticket->histories->where('field', 'assigned_to')->sortBy('created_at');
             @endphp
             
-            @if($assignmentHistories->count() > 0)
+          @if($assignmentHistories->count() > 0)
                 <div class="mt-6 pt-5 border-t border-gray-100">
-                    <h4 class="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-4">Assignment Trail</h4>
-                    
-                    <div class="space-y-4 pl-2 border-l-2 border-gray-100 ml-2">
-                        @foreach($assignmentHistories as $history)
-                            <div class="relative pl-5">
-                                <div class="absolute -left-[23px] top-1 w-2.5 h-2.5 rounded-full bg-blue-400 ring-4 ring-white"></div>
-                                
-                                <div class="text-xs text-gray-600 mb-1">
-                                    <span class="font-semibold text-gray-800">{{ $history->user->name ?? 'System' }}</span> 
-                                    assigned to 
-                                    <span class="font-semibold text-blue-600">{{ $history->new_value }}</span>
-                                </div>
-                                
-                                @if($history->note)
-                                    <div class="text-xs text-gray-600 italic bg-blue-50/50 p-2.5 rounded border border-blue-100/50 mt-1.5 mb-1">
-                                        <i class="fas fa-quote-left text-blue-300 mr-1"></i> {{ $history->note }}
+                    <details class="group">
+                        <summary class="flex justify-between items-center cursor-pointer list-none">
+                            <h4 class="text-[10px] font-bold text-gray-400 uppercase tracking-wider">
+                                Assignment Trail ({{ $assignmentHistories->count() }})
+                            </h4>
+                            <span class="text-xs text-brand-600 font-semibold group-open:hidden">Show More ▼</span>
+                            <span class="text-xs text-brand-600 font-semibold hidden group-open:inline">Show Less ▲</span>
+                        </summary>
+
+                        <div class="space-y-4 pl-2 border-l-2 border-gray-100 ml-2 mt-4">
+                            @foreach($assignmentHistories->values() as $index => $history)
+                                <div class="relative pl-5">
+                                    <!-- Nomor Urut Timeline -->
+                                    <div class="absolute -left-[27px] top-0 w-5 h-5 rounded-full bg-blue-600 text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-white shadow-xs">
+                                        {{ $index + 1 }}
                                     </div>
-                                @endif
-                                
-                                <div class="text-[10px] font-medium text-gray-400 flex items-center gap-1 mt-1.5">
-                                    <i class="far fa-clock"></i> {{ $history->created_at->format('d M Y, H:i') }}
+
+                                    <div class="text-xs text-gray-600 mb-1">
+                                        <span class="font-semibold text-gray-800">{{ $history->user->name ?? 'System' }}</span> 
+                                        assigned to 
+                                        <span class="font-semibold text-blue-600">{{ $history->new_value }}</span>
+                                    </div>
+
+                                    @if($history->note)
+                                        <div class="text-xs text-gray-600 italic bg-blue-50/50 p-2 rounded border border-blue-100/50 mt-1 mb-1">
+                                            <i class="fas fa-quote-left text-blue-300 mr-1"></i> {{ $history->note }}
+                                        </div>
+                                    @endif
+
+                                    <div class="text-[10px] font-medium text-gray-400 flex items-center gap-1 mt-1">
+                                        <i class="far fa-clock"></i> {{ $history->created_at->format('d M Y, H:i') }}
+                                    </div>
                                 </div>
-                            </div>
-                        @endforeach
-                    </div>
+                            @endforeach
+                        </div>
+                    </details>
                 </div>
             @endif
         </div>
 
-        @if(in_array(auth()->user()->role, ['admin', 'technician']))
-            <div class="bg-amber-50/70 rounded-xl border border-amber-200 p-4 shadow-sm">
-                <div class="flex items-center justify-between mb-3">
-                    <h4 class="text-xs font-bold text-amber-900 uppercase tracking-wide flex items-center gap-1.5">
-                        <i class="fas fa-sliders-h text-amber-600"></i> Adjust Priority & SLA
-                    </h4>
-                    <span class="text-[10px] font-semibold bg-amber-200 text-amber-800 px-2 py-0.5 rounded">Admin Control</span>
+        <!-- WIDGET VENDOR DELEGATION (Hanya Tampil untuk Admin & Teknisi) -->
+    <!-- WIDGET VENDOR DELEGATION (Hanya Tampil untuk Admin & Teknisi) -->
+    @if(in_array(auth()->user()->role, ['admin', 'technician']))
+        <div class="bg-emerald-50/70 rounded-xl border border-emerald-200 p-4 shadow-sm mt-4">
+            <div class="flex items-center justify-between mb-3">
+                <h4 class="text-xs font-bold text-emerald-900 uppercase tracking-wide flex items-center gap-1.5">
+                    <i class="fas fa-building-user text-emerald-600"></i> Vendor Delegation
+                </h4>
+                <span class="text-[10px] font-semibold bg-emerald-200 text-emerald-800 px-2 py-0.5 rounded">3rd Party KPI</span>
+            </div>
+
+            @if($ticket->vendor)
+                <!-- KONDISI 1: VENDOR SUDAH DI-ASSIGN -> TAMPILKAN CARD INFO LENGKAP -->
+                <div class="bg-white p-3 rounded-lg border border-emerald-300 shadow-xs space-y-2 mb-3">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold text-gray-900">{{ $ticket->vendor->name }}</span>
+                        @if($ticket->vendor->code)
+                            <span class="text-[10px] font-bold bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded">({{ $ticket->vendor->code }})</span>
+                        @endif
+                    </div>
+                    <div class="text-[11px] text-gray-600 space-y-0.5 pt-1 border-t border-gray-100">
+                        <p><strong>PIC:</strong> {{ $ticket->vendor->contact_person ?? '-' }}</p>
+                        <p><strong>Phone:</strong> {{ $ticket->vendor->phone ?? '-' }}</p>
+                    </div>
+                    <div class="bg-emerald-100/60 text-emerald-900 text-[10px] font-medium p-1.5 rounded flex items-center gap-1.5">
+                        <i class="fas fa-shield-alt text-emerald-700 shrink-0"></i> 
+                        <span><strong>KPI Split:</strong> Terisolasi dari metrik teknisi internal.</span>
+                    </div>
                 </div>
 
-                <form action="{{ route('tickets.updatePriority', $ticket->id) }}" method="POST" class="space-y-3">
+                <!-- Tombol Cepat Lepas Vendor -->
+                <form action="{{ route('tickets.assign', $ticket->id) }}" method="POST">
                     @csrf
+                    @foreach($ticket->assignedTechnicians as $tech)
+                        <input type="hidden" name="assigned_to[]" value="{{ $tech->id }}">
+                    @endforeach
+                    @if($ticket->assignee_id && $ticket->assignedTechnicians->isEmpty())
+                        <input type="hidden" name="assigned_to[]" value="{{ $ticket->assignee_id }}">
+                    @endif
+                    <input type="hidden" name="vendor_id" value="">
+                    <input type="hidden" name="note" value="Vendor removed via sidebar quick action">
+
+                    <button type="submit" class="w-full bg-red-50 hover:bg-red-100 text-red-700 font-semibold py-1.5 px-3 rounded-lg text-xs transition border border-red-200 flex items-center justify-center gap-1.5 cursor-pointer">
+                        <i class="fas fa-unlink text-xs"></i> Lepas Vendor (Kembalikan ke Internal IT)
+                    </button>
+                </form>
+
+            @else
+                <!-- KONDISI 2: BELUM ADA VENDOR -> TAMPILKAN DROPDOWN OPSIONAL -->
+                <form action="{{ route('tickets.assign', $ticket->id) }}" method="POST" class="space-y-3">
+                    @csrf
+                    @foreach($ticket->assignedTechnicians as $tech)
+                        <input type="hidden" name="assigned_to[]" value="{{ $tech->id }}">
+                    @endforeach
+                    @if($ticket->assignee_id && $ticket->assignedTechnicians->isEmpty())
+                        <input type="hidden" name="assigned_to[]" value="{{ $ticket->assignee_id }}">
+                    @endif
+
                     <div>
-                        <label class="block text-xs font-semibold text-gray-700 mb-1">Priority *</label>
-                        <select name="priority_id" class="w-full text-xs border border-amber-300 rounded-lg px-2.5 py-2 bg-white focus:ring-2 focus:ring-amber-500">
-                            @foreach(\App\Models\Priority::orderBy('sort_order')->get() as $p)
-                                <option value="{{ $p->id }}" {{ $ticket->priority_id == $p->id ? 'selected' : '' }}>
-                                    {{ $p->name }} (SLA: {{ $p->sla_hours }}h)
+                        <label class="block text-xs font-semibold text-gray-700 mb-1">Select Vendor (Optional)</label>
+                        <select name="vendor_id" class="w-full text-xs border border-emerald-300 rounded-lg px-2.5 py-2 bg-white focus:ring-2 focus:ring-emerald-500">
+                            <option value="">-- Tanpa Vendor (Internal IT) --</option>
+                            @foreach($vendors as $v)
+                                <option value="{{ $v->id }}">
+                                    {{ $v->name }} {{ $v->code ? '('.$v->code.')' : '' }}
                                 </option>
                             @endforeach
                         </select>
                     </div>
 
-                    <div>
-                        <label class="block text-xs font-semibold text-gray-700 mb-1">Impact Scale</label>
-                        <select name="impact" class="w-full text-xs border border-amber-300 rounded-lg px-2.5 py-2 bg-white focus:ring-2 focus:ring-amber-500">
-                            <option value="low" {{ $ticket->impact == 'low' ? 'selected' : '' }}>Low - Just me</option>
-                            <option value="medium" {{ $ticket->impact == 'medium' ? 'selected' : '' }}>Medium - Team/Department</option>
-                            <option value="high" {{ $ticket->impact == 'high' ? 'selected' : '' }}>High - Many users</option>
-                            <option value="critical" {{ $ticket->impact == 'critical' ? 'selected' : '' }}>Critical - Entire organization</option>
-                        </select>
-                    </div>
+                    <input type="hidden" name="note" value="Vendor assigned via sidebar quick action">
 
-                    <div>
-                        <label class="block text-xs font-semibold text-gray-700 mb-1">Alasan Penyesuaian (Opsional)</label>
-                        <input type="text" name="reason" placeholder="Contoh: Dampak aktual hanya 1 user" class="w-full text-xs border border-amber-300 rounded-lg px-2.5 py-1.5 bg-white">
-                    </div>
-
-                    <button type="submit" class="w-full bg-amber-600 hover:bg-amber-700 text-white font-bold py-2 px-3 rounded-lg text-xs transition flex items-center justify-center gap-1.5">
-                        <i class="fas fa-save text-xs"></i> Simpan Penyesuaian Prioritas
+                    <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 px-3 rounded-lg text-xs transition flex items-center justify-center gap-1.5 cursor-pointer">
+                        <i class="fas fa-check text-xs"></i> Assign to Vendor
                     </button>
                 </form>
-            </div>
-        @endif
+            @endif
+        </div>
+    @endif
 
         <!-- Assets -->
         @if($ticket->assets->count() > 0)
@@ -971,5 +1073,66 @@ function setTechRating(techId, value) {
         label.innerText = labels[value] || '';
     }
 }
+</script>
+<script>
+function setActivityOrder(order) {
+    const container = document.getElementById('activity-container');
+    const items = Array.from(container.getElementsByClassName('activity-item'));
+    const btnNewest = document.getElementById('btn-newest');
+    const btnOldest = document.getElementById('btn-oldest');
+
+    items.sort((a, b) => {
+        const timeA = parseInt(a.getAttribute('data-timestamp'));
+        const timeB = parseInt(b.getAttribute('data-timestamp'));
+        return order === 'newest' ? timeB - timeA : timeA - timeB;
+    });
+
+    const total = items.length;
+    items.forEach((item, index) => {
+        container.appendChild(item);
+        // Perbarui nomor urut di dalam badge secara dinamis
+        const numSpan = item.querySelector('.activity-num');
+        if (numSpan) {
+            numSpan.innerText = order === 'newest' ? (total - index) : (index + 1);
+        }
+    });
+
+    container.setAttribute('data-order', order);
+
+    if (order === 'newest') {
+        btnNewest.className = "px-2.5 py-1 rounded-md bg-white text-gray-800 shadow-xs transition";
+        btnOldest.className = "px-2.5 py-1 rounded-md text-gray-500 hover:text-gray-800 transition";
+    } else {
+        btnOldest.className = "px-2.5 py-1 rounded-md bg-white text-gray-800 shadow-xs transition";
+        btnNewest.className = "px-2.5 py-1 rounded-md text-gray-500 hover:text-gray-800 transition";
+    }
+}
+</script>
+<script>
+// Fitur Paste Gambar Langsung dari Clipboard (WhatsApp Desktop / Snipping Tool / File Explorer)
+document.addEventListener('DOMContentLoaded', function() {
+    const commentBox = document.getElementById('comment-box');
+    if (commentBox) {
+        commentBox.addEventListener('paste', function(event) {
+            const items = (event.clipboardData || event.originalEvent.clipboardData).items;
+            for (let i = 0; i < items.length; i++) {
+                // Mendeteksi jika yang dipaste berupa file gambar atau file umum dari clipboard
+                if (items[i].type.indexOf('image') !== -1 || items[i].kind === 'file') {
+                    const blob = items[i].getAsFile();
+                    if (blob) {
+                        const timestamp = new Date().toISOString().slice(0,19).replace(/[-:]/g,"");
+                        const extension = blob.type.split('/')[1] || 'png';
+                        const file = new File([blob], `pasted-whatsapp-${timestamp}.${extension}`, { type: blob.type });
+                        
+                        selectedCommentFiles.push(file);
+                        updateCommentFileInputAndPreview();
+                        
+                        event.preventDefault();
+                    }
+                }
+            }
+        });
+    }
+});
 </script>
 @endpush

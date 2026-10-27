@@ -161,13 +161,12 @@
                     </div>
                 </div>
 
-                <!-- Description -->
                 <div>
                     <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Full Description *</label>
-                    <textarea name="description" rows="5" required
+                    <textarea name="description" id="ticket-description-box" rows="5" required
                         class="w-full border border-gray-200 rounded-lg px-4 py-3 text-sm focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition"
-                        placeholder="Describe your issue in detail. Include steps already taken...">{{ old('description') }}</textarea>
-                    @error('description') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
+                        placeholder="Describe your issue in detail. Tip: You can directly paste (Ctrl+V) images copied from WhatsApp Desktop or anywhere here...">{{ old('description') }}</textarea>
+                    <p class="text-[11px] text-brand-600 font-medium mt-1">💡 Tips: Anda bisa langsung tekan <strong>Ctrl + V</strong> di dalam kotak teks untuk melampirkan gambar (IMG, PDF, dll.) tanpa harus di-download terlebih dahulu!</p>
                 </div>
 
                 <!-- Attachments -->
@@ -178,16 +177,14 @@
                             <div class="w-12 h-12 bg-gray-100 group-hover:bg-brand-50 rounded-full flex items-center justify-center mb-3 transition">
                                 <i class="fas fa-cloud-upload-alt text-xl text-gray-400 group-hover:text-brand-500 transition"></i>
                             </div>
-                            <p class="text-sm text-gray-600 font-medium">Click to upload or drag files here</p>
-                            <p class="text-xs text-gray-400 mt-1">PNG, JPG, PDF, MP4, AVI up to 20MB</p>
+                            <p class="text-sm text-gray-600 font-medium">Click, drag files here, or <span class="text-brand-600 font-bold underline">Ctrl + V (Paste)</span> image directly</p>
+                            <p class="text-xs text-gray-400 mt-1">Support IMG, PDF, DOCX, Video (PNG, JPG, PDF, MP4, AVI up to 20MB)</p>
                         </div>
                         <input type="file" id="file-upload" name="attachments[]" multiple accept=".jpg,.jpeg,.png,.pdf,.doc,.docx,.xls,.xlsx,.mp4,.mov,.avi" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" onchange="previewFiles()">
                     </div>
                     
                     <!-- Kontainer Preview File -->
                     <div id="file-preview-container" class="mt-4 grid grid-cols-2 md:grid-cols-4 gap-3 hidden"></div>
-                    
-                    @error('attachments.*') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
             </div>
 
@@ -684,5 +681,30 @@ function loadSubCategories(categoryId) {
         })
         .catch(() => wrap.classList.add('hidden'));
 }
+</script>
+<script>
+// Event listener paste langsung di halaman Create Ticket (Description Box)
+document.addEventListener('DOMContentLoaded', function() {
+    const descBox = document.getElementById('ticket-description-box');
+    if (descBox) {
+        descBox.addEventListener('paste', function(event) {
+            const items = (event.clipboardData || event.originalEvent.clipboardData).items;
+            for (let i = 0; i < items.length; i++) {
+                if (items[i].type.indexOf('image') !== -1 || items[i].kind === 'file') {
+                    const blob = items[i].getAsFile();
+                    if (blob) {
+                        const timestamp = new Date().toISOString().slice(0,19).replace(/[-:]/g,"");
+                        const extension = blob.type.split('/')[1] || 'png';
+                        const file = new File([blob], `pasted-attachment-${timestamp}.${extension}`, { type: blob.type });
+                        
+                        selectedFiles.push(file);
+                        updateFileInputAndPreview();
+                        event.preventDefault();
+                    }
+                }
+            }
+        });
+    }
+});
 </script>
 @endpush

@@ -39,6 +39,7 @@
                 <input type="text" name="title" value="{{ old('title', $ticket->title) }}" required class="w-full border border-gray-200 rounded-lg px-4 py-3 text-sm focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500">
             </div>
 
+            <!-- Di dalam form edit.blade.php, tambahkan field Vendor di bawah Category & Priority -->
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                     <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Category</label>
@@ -56,6 +57,19 @@
                         @endforeach
                     </select>
                 </div>
+            </div>
+
+            <!-- TAMBAHAN: PILIH VENDOR DI HALAMAN EDIT -->
+            <div>
+                <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Delegated Vendor (Third-Party)</label>
+                <select name="vendor_id" class="w-full border border-gray-200 rounded-lg px-4 py-3 text-sm bg-white">
+                    <option value="">-- Tanpa Vendor Eksternal (Internal IT) --</option>
+                    @foreach($vendors as $v)
+                        <option value="{{ $v->id }}" {{ $ticket->vendor_id == $v->id ? 'selected' : '' }}>
+                            {{ $v->name }} {{ $v->code ? '('.$v->code.')' : '' }}
+                        </option>
+                    @endforeach
+                </select>
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">

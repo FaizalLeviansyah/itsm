@@ -257,10 +257,15 @@
                                 : (str_contains($reqUser->position ?? '', 'Vessel - ') 
                                     ? str_replace('Vessel - ', '', $reqUser->position) 
                                     : ($reqUser->department ?? 'Vessel'));
+
+                            // Cek apakah tiket ini On Behalf Of dari data approvals
+                            $onBehalfApproval = $ticket->approvals->where('status', 'pending')->first() 
+                                                ?? $ticket->approvals->first();
+                            $creatorUser = $onBehalfApproval?->requester;
                         @endphp
-                        <div class="flex flex-col gap-0.5">
+                        <div class="flex flex-col gap-1">
                             <div class="flex items-center gap-2">
-                                <div class="w-6 h-6 {{ $isVesselAccount ? 'bg-amber-100 text-amber-700' : 'bg-gray-100 text-gray-600' }} rounded-full flex items-center justify-center">
+                                <div class="w-6 h-6 {{ $isVesselAccount ? 'bg-amber-100 text-amber-700' : 'bg-gray-100 text-gray-600' }} rounded-full flex items-center justify-center shrink-0">
                                     <span class="text-[9px] font-bold">
                                         {{ strtoupper(substr($reqName, 0, 2)) }}
                                     </span>
@@ -273,6 +278,15 @@
                                 <span class="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded w-max ml-8">
                                     <i class="fas fa-ship text-[9px] text-amber-600"></i> {{ Str::limit($vesselLabel, 20) }}
                                 </span>
+                            @endif
+
+                            <!-- TAMBAHAN: DETAIL ON BEHALF OF -->
+                            @if($creatorUser && $creatorUser->id !== $ticket->requester_id)
+                                <div class="ml-8 mt-0.5">
+                                    <span class="inline-flex items-center gap-1 text-[10px] font-medium text-blue-700 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded" title="Dibuat oleh {{ $creatorUser->name }} atas nama requester di atas">
+                                        <i class="fas fa-user-pen text-[9px] text-blue-500"></i> On Behalf: <strong>{{ Str::limit($creatorUser->name, 15) }}</strong>
+                                    </span>
+                                </div>
                             @endif
                         </div>
                     </td>

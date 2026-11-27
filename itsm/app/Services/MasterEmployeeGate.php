@@ -168,7 +168,7 @@ class MasterEmployeeGate
 
             return [
                 'allowed' => false,
-                'reason' => 'Akun Anda tidak aktif. Silakan hubungi HR atau IT.',
+                'reason' => 'Your account is inactive. Please contact HR or IT.',
                 'employee' => $employee,
             ];
         }

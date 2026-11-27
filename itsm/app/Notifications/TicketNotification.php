@@ -189,6 +189,44 @@ class TicketNotification extends Notification implements ShouldQueue
                      ->action('Review & Approve', url("/tickets/{$this->ticket->id}"));
                 break;
 
+            case 'schedule_reminder':
+                $scheduledDate = $this->ticket->scheduled_date ? \Carbon\Carbon::parse($this->ticket->scheduled_date)->format('d M Y, H:i') : '-';
+                $mail->greeting("Dear {$notifiable->name},")
+                     ->line("⏰ **SCHEDULED TICKET REMINDER**")
+                     ->line("This is a reminder that ticket **{$this->ticket->ticket_number}** is scheduled soon.")
+                     ->line("**Title:** {$this->ticket->title}")
+                     ->line("**Scheduled Date:** {$scheduledDate}")
+                     ->line("**Category:** " . ($this->ticket->category->name ?? '-'))
+                     ->line("**Priority:** " . ($this->ticket->priority->name ?? '-'));
+                
+                if ($this->ticket->schedule_notes) {
+                    $mail->line("**Notes:** {$this->ticket->schedule_notes}");
+                }
+                
+                $mail->action('View Ticket Details', url("/tickets/{$this->ticket->id}"));
+                break;
+
+            case 'new_comment':
+                $mail->greeting("Dear {$notifiable->name},")
+                     ->line("💬 **NEW COMMENT** on ticket **{$this->ticket->ticket_number}**")
+                     ->line("**Title:** {$this->ticket->title}")
+                     ->line("**Comment by:** {$this->message}")
+                     ->line("**Priority:** " . ($this->ticket->priority->name ?? '-'))
+                     ->action('View & Reply', url("/tickets/{$this->ticket->id}"));
+                break;
+
+            case 'sla_breach':
+                $mail->greeting("Dear {$notifiable->name},")
+                     ->line("🚨 **SLA BREACH ALERT**")
+                     ->line("Ticket **{$this->ticket->ticket_number}** has exceeded the SLA deadline!")
+                     ->line("**Title:** {$this->ticket->title}")
+                     ->line("**Priority:** " . ($this->ticket->priority->name ?? '-'))
+                     ->line("**{$this->message}**")
+                     ->line("**Assignee:** " . ($this->ticket->assignee->name ?? 'Unassigned'))
+                     ->line("Please take immediate action to resolve this ticket.")
+                     ->action('View Ticket', url("/tickets/{$this->ticket->id}"));
+                break;
+
             default:
                 $mail->greeting($isAdmin ? "Dear Admin {$notifiable->name}," : "Dear {$notifiable->name},")
                      ->line($this->message ?: "Ticket **{$this->ticket->ticket_number}** has a new update.")
@@ -229,7 +267,7 @@ class TicketNotification extends Notification implements ShouldQueue
     }
 
     /**
-     * Memformat Subject Email tanpa awalan [Amarin ITSM] dan menyertakan Subject/Masalah Tiket
+     * Format Email Subject without prefix [Amarin ITSM] and include Ticket Subject/Issue
      */
     private function getSubject(bool $isRequester): string
     {
@@ -246,6 +284,9 @@ class TicketNotification extends Notification implements ShouldQueue
             'approval_required' => "Approval Required: {$ticketNum} - {$title}",
             'approval_decided' => "Approval Update: {$ticketNum} - {$title}",
             'reopened' => "Ticket Reopened: {$ticketNum} - {$title}",
+            'schedule_reminder' => "⏰ Schedule Reminder: {$ticketNum} - {$title}",
+            'new_comment' => "💬 New Comment: {$ticketNum} - {$title}",
+            'sla_breach' => "🚨 SLA Breach Alert: {$ticketNum} - {$title}",
             default => "Update: {$ticketNum} - {$title}",
         };
     }

@@ -9,7 +9,7 @@ use Carbon\Carbon;
 class AutoCloseResolvedTickets extends Command
 {
     protected $signature = 'tickets:auto-close';
-    protected $description = 'Otomatis menutup tiket berstatus resolved yang melebihi 3 hari tanpa respon';
+    protected $description = 'Auto-close resolved tickets that exceed 3 days without response';
 
     public function handle()
     {
@@ -22,6 +22,6 @@ class AutoCloseResolvedTickets extends Command
                 'closed_at' => Carbon::now(),
             ]);
 
-        $this->info("Berhasil menutup {$affected} tiket berstatus resolved.");
+        $this->info("Successfully closed {$affected} resolved tickets.");
     }
 }

@@ -109,10 +109,10 @@
             </p>
             <div class="space-y-1 overflow-hidden px-1">
                 <p class="text-xs sm:text-sm font-bold text-gray-800 tracking-wide animate-[slideUp_0.6s_cubic-bezier(0.16,1,0.3,1)_1.3s_both]">
-                    &ldquo;Optimalisasi Layanan & Infrastruktur Digital Armada&rdquo;
+                    &ldquo;Optimization of Fleet Digital Services and Infrastructure&rdquo;
                 </p>
                 <p class="text-[11px] sm:text-xs font-bold text-blue-700 tracking-wide animate-[slideUp_0.6s_cubic-bezier(0.16,1,0.3,1)_1.9s_both]">
-                    Responsif, Solutif, dan Berdedikasi Tanpa Batas Waktu.
+                    Responsive, Solution-Oriented, and Dedicated Around the Clock.
                 </p>
             </div>
         </div>
@@ -378,14 +378,14 @@
             </div>
             <div class="flex-1">
                 <h4 class="text-[13px] font-bold text-gray-900 leading-tight">Install ITSM Portal</h4>
-                <p class="text-[11px] text-gray-500 mt-1 leading-snug">Akses lebih cepat, ringan, dan notifikasi real-time langsung dari Home Screen Anda.</p>
+                <p class="text-[11px] text-gray-500 mt-1 leading-snug">Faster access, a lighter experience, and real-time notifications right from your Home Screen.</p>
             </div>
             <div class="flex flex-col gap-2">
                 <button id="btn-install-app" class="px-3 py-1.5 bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold rounded-lg transition-colors shadow-md shadow-brand-500/30">
-                    Install
+                    Install Now
                 </button>
                 <button id="btn-close-app" class="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-600 text-[11px] font-medium rounded-lg transition-colors">
-                    Nanti
+                    Later
                 </button>
             </div>
         </div>

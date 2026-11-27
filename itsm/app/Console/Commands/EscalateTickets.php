@@ -43,7 +43,7 @@ class EscalateTickets extends Command
                     'escalated_to' => $rule->escalate_to,
                     'escalated_from' => $ticket->assigned_to,
                     'level' => $rule->level,
-                    'reason' => "Tidak ada respons dalam {$rule->escalation_minutes} menit (Level {$rule->level})",
+                    'reason' => "No response within {$rule->escalation_minutes} minutes (Level {$rule->level})",
                 ]);
 
                 // Reassign ticket
@@ -61,19 +61,19 @@ class EscalateTickets extends Command
                     'field' => 'escalation',
                     'old_value' => "Level " . ($rule->level - 1),
                     'new_value' => "Level {$rule->level}",
-                    'note' => "Auto-escalated: Tidak ada respons dalam {$rule->escalation_minutes} menit",
+                    'note' => "Auto-escalated: No response within {$rule->escalation_minutes} minutes",
                 ]);
 
                 // Notify via email
                 $rule->escalateTo->notify(new TicketNotification(
                     $ticket,
                     'escalated',
-                    "Tidak ada respons dalam {$rule->escalation_minutes} menit"
+                    "No response within {$rule->escalation_minutes} minutes"
                 ));
 
                 // Notify via WhatsApp
                 $phone = $rule->escalateTo->phone ?? config('services.whatsapp.default_to');
-                $waService->sendMessage($phone, "⚠️ *ESCALATION Level {$rule->level}*\n\nTicket: {$ticket->ticket_number}\nJudul: {$ticket->title}\nPrioritas: {$ticket->priority->name}\n\nTicket ini belum ditangani selama {$rule->escalation_minutes} menit.");
+                $waService->sendMessage($phone, "⚠️ *ESCALATION Level {$rule->level}*\n\nTicket: {$ticket->ticket_number}\nTitle: {$ticket->title}\nPriority: {$ticket->priority->name}\n\nThis ticket has not been handled for {$rule->escalation_minutes} minutes.");
 
                 $escalatedCount++;
                 $this->info("Escalated: {$ticket->ticket_number} → {$rule->escalateTo->name} (Level {$rule->level})");

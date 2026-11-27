@@ -141,8 +141,14 @@ class SettingsController extends Controller
 
                     $email = $vessel['login_email'] ?? strtolower(preg_replace('/[^a-zA-Z0-9]/', '', $vesselName)) . '@vessel.amarin.biz.id';
 
+                    // Ambil nomor telepon dari API jika ada
+                    $vesselPhone = $vessel['phone'] ?? $vessel['phone_number'] ?? $vessel['contact_number'] ?? null;
+
+                    // Cek apakah user sudah ada untuk pertahankan phone yang sudah ada
+                    $existingUser = User::where('email', strtolower(trim($email)))->first();
+
                     User::updateOrCreate(
-                        ['email' => $email],
+                        ['email' => strtolower(trim($email))],
                         [
                             'name' => $vesselName,
                             'full_name' => $vesselName,
@@ -151,8 +157,10 @@ class SettingsController extends Controller
                             'department' => 'Vessel',
                             'job_title' => 'Vessel',
                             'position' => 'Vessel - ' . $vesselName,
+                            'phone' => $vesselPhone ?: ($existingUser->phone ?? null),
                             'source' => 'vessel_api',
                             'source_id' => $vessel['id'] ?? null,
+                            'is_active' => true,
                         ]
                     );
                 }

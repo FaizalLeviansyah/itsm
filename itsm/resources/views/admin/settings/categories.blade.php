@@ -34,7 +34,7 @@
 
         <hr class="my-6">
 
-        <h3 class="text-sm font-semibold text-gray-700 mb-4">Tambah Sub-Kategori</h3>
+        <h3 class="text-sm font-semibold text-gray-700 mb-4">Tambah Sub-Kategori</h3> 
         <form action="{{ route('admin.settings.subcategories.store') }}" method="POST" class="space-y-4">
             @csrf
             <div>

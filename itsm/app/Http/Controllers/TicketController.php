@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Notifications\TicketNotification;
 use App\Services\SlaCalculator;
 use App\Services\WhatsAppService;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
@@ -111,7 +112,7 @@ class TicketController extends Controller
             try {
                 $user->notify(new TicketNotification($ticket, $newStatus));
             } catch (\Exception $e) {
-                Log::error("Gagal mengirim email notifikasi ke {$user->email}: " . $e->getMessage());
+                Log::error("Failed to send email notification to {$user->email}: " . $e->getMessage());
             }
         }
     }
@@ -170,7 +171,7 @@ class TicketController extends Controller
             }
         }
 
-        // FILTER BARU: Berdasarkan Petugas IT / Teknisi (Assignee / AssignedTechnicians)
+        // NEW FILTER: Based on IT Staff / Technician (Assignee / AssignedTechnicians)
         if ($request->filled('technician_id')) {
             $techId = $request->technician_id;
             if ($techId === 'unassigned') {
@@ -185,16 +186,27 @@ class TicketController extends Controller
             }
         }
 
+        // FILTER: Scheduled Tickets
+        if ($request->filled('scheduled')) {
+            if ($request->scheduled === 'scheduled') {
+                $query->where('is_scheduled', true);
+            } elseif ($request->scheduled === 'not_scheduled') {
+                $query->where(function($q) {
+                    $q->where('is_scheduled', false)->orWhereNull('is_scheduled');
+                });
+            }
+        }
+
         if ($request->filled('search')) {
     $search = trim($request->search);
     $query->where(function($q) use ($search) {
-        // 1. Cari di Kolom Utama Tiket
+        // 1. Search in Main Ticket Columns
         $q->where('ticket_number', 'like', "%{$search}%")
           ->orWhere('title', 'like', "%{$search}%")
           ->orWhere('description', 'like', "%{$search}%")
           ->orWhere('vessel_name', 'like', "%{$search}%")
 
-        // 2. Cari di Data Requester (Pembuat Tiket)
+        // 2. Search in Requester Data (Ticket Creator)
           ->orWhereHas('requester', function($rq) use ($search) {
               $rq->where('full_name', 'like', "%{$search}%")
                  ->orWhere('name', 'like', "%{$search}%")
@@ -218,8 +230,8 @@ class TicketController extends Controller
               $prioQ->where('name', 'like', "%{$search}%");
           })
 
-        // 5. Cari di Data Teknisi / Assignee
-          // 5. Cari di Data Teknisi / Assignee (Single & Multiple Assignees)
+        // 5. Search in Technician / Assignee Data
+          // 5. Search in Technician / Assignee Data (Single & Multiple Assignees)
           ->orWhereHas('assignedTechnicians', function($techQ) use ($search) {
               $techQ->where('full_name', 'like', "%{$search}%")
                     ->orWhere('name', 'like', "%{$search}%");
@@ -283,10 +295,20 @@ class TicketController extends Controller
             'location'     => 'nullable|string|max:255',
             'vessel_name'  => 'nullable|string|max:255',
             'asset_id'     => 'nullable|exists:assets,id',
-            'attachments.*' => 'nullable|file|mimes:jpg,jpeg,png,pdf,doc,docx,xls,xlsx,mp4,mov,avi|max:20480', 
+            'attachments.*' => 'nullable|file|mimes:jpg,jpeg,png,pdf,doc,docx,xls,xlsx,mp4,mov,avi|max:20480',
+            // Scheduled Ticket Validation
+            'is_scheduled'        => 'nullable|boolean',
+            'scheduled_date'      => 'nullable|required_if:is_scheduled,1|date|after_or_equal:today',
+            'scheduled_end_date'  => 'nullable|date|after:scheduled_date',
+            'schedule_type'       => 'nullable|in:one_time,daily,weekly,monthly,yearly',
+            'schedule_notes'      => 'nullable|string|max:500',
+            'reminder_days_before' => 'nullable|integer|min:0|max:30',
         ], [
             'attachments.*.mimes' => 'Format file lampiran tidak diizinkan.',
-            'attachments.*.max' => 'Ukuran file maksimal 20MB.'
+            'attachments.*.max' => 'Ukuran file maksimal 20MB.',
+            'scheduled_date.required_if' => 'Tanggal jadwal wajib diisi jika request terjadwal.',
+            'scheduled_date.after_or_equal' => 'Tanggal jadwal tidak boleh di masa lalu.',
+            'scheduled_end_date.after' => 'Tanggal selesai harus setelah tanggal mulai.',
         ]);
 
         // Pastikan minimal salah satu (requester_id atau vendor_id) terisi jika role admin/technician
@@ -328,7 +350,7 @@ class TicketController extends Controller
             $approvalType  = 'on_behalf';
         }
 
-        // 4. Pembuatan Data Tiket (Tangkap vendor_id dengan aman)
+        // 4. Create Ticket Data (Capture vendor_id safely)
         $ticket = Ticket::create([
             'ticket_number' => Ticket::generateTicketNumber(),
             'public_token'  => Str::random(40),
@@ -349,14 +371,22 @@ class TicketController extends Controller
             'assigned_to'   => null,
             'assigned_by'   => null,
             'due_date'      => $this->slaCalculator->calculateDueDate(now(), $priority->sla_hours ?? 24),
+            // Scheduled Ticket Fields
+            'is_scheduled'          => $request->boolean('is_scheduled'),
+            'scheduled_date'        => $request->is_scheduled ? $request->scheduled_date : null,
+            'scheduled_end_date'    => $request->is_scheduled ? $request->scheduled_end_date : null,
+            'schedule_type'         => $request->is_scheduled ? ($request->schedule_type ?? 'one_time') : 'one_time',
+            'schedule_notes'        => $request->schedule_notes,
+            'reminder_days_before'  => $request->reminder_days_before ?? 1,
+            'schedule_reminder_sent' => false,
         ]);
 
         // 5. Handling Approval atau Auto-Assign Rule
         if ($needsApproval) {
             TicketApproval::create([
                 'ticket_id' => $ticket->id,
-                'requested_by' => Auth::id(), // User pembuat tiket (Admin/Teknisi)
-                'justification' => $isOnBehalf ? 'Pembuatan tiket On Behalf Of membutuhkan approval Atasan/Admin.' : $request->description,
+                'requested_by' => Auth::id(), // User who created ticket (Admin/Technician)
+                'justification' => $isOnBehalf ? 'On Behalf Of ticket creation requires Manager/Admin approval.' : $request->description,
                 'approval_level' => $approvalType === 'change_request' ? 'it_head' : 'manager',
                 'status' => 'pending',
             ]);
@@ -427,7 +457,7 @@ class TicketController extends Controller
         
         $extraNote = 'Kategori: ' . $ticket->category->name;
         
-        // Tambahkan Informasi Vendor Jika Tiket Berasal dari Vendor
+        // Add Vendor Information If Ticket Originated from Vendor
         if ($ticket->vendor) {
             $extraNote .= "\n\n🏢 *DELEGATED VENDOR SOURCE:*";
             $extraNote .= "\n• Vendor: " . $ticket->vendor->name . ($ticket->vendor->code ? " ({$ticket->vendor->code})" : "");
@@ -443,25 +473,37 @@ class TicketController extends Controller
             $extraNote .= "\n\n*Lampiran:* Tersedia " . $ticket->attachments->count() . " file/video.";
         }
         
-        $extraNote .= "\n\n👉 *Akses Detail Tiket:* " . route('tickets.show', $ticket->id);
+        $extraNote .= "\n\n👉 *View Ticket Details:* " . route('tickets.show', $ticket->id);
 
         try {
+            // 1. Notification to Requester (ticket creator)
             $this->waService->notifyTicketCreated($ticket);
             
+            // 2. Notifikasi ke Admin default (via WA)
             $actionTitle = $ticket->vendor ? 'Ticket Created via Vendor (' . $ticket->vendor->name . ')' : ($isOnBehalf ? 'Ticket On Behalf Created (Needs Approval)' : 'Ticket Created');
-            
             $this->notifyAdminViaWa($ticket, $actionTitle, $extraNote);
 
-            $admins = User::where('role', 'admin')->get();
-            foreach ($admins as $admin) {
-                $admin->notify(new TicketNotification($ticket, $isOnBehalf ? 'on_behalf_approval_required' : 'created'));
+            // 3. BLAST WA ke semua Teknisi & Admin aktif
+            $this->waService->blastNewTicketToAllTechnicians($ticket);
+
+            // 4. BLAST Email to all active Technicians & Admins
+            $techsAndAdmins = User::whereIn('role', ['admin', 'technician'])
+                ->where('is_active', true)
+                ->get();
+            
+            foreach ($techsAndAdmins as $user) {
+                try {
+                    $user->notify(new TicketNotification($ticket, $isOnBehalf ? 'on_behalf_approval_required' : 'created'));
+                } catch (\Exception $e) {
+                    Log::error("Email notification failed for {$user->email}: " . $e->getMessage());
+                }
             }
         } catch (\Exception $e) {
             Log::error('Notification Failed: ' . $e->getMessage());
         }
 
         $successMsg = $isOnBehalf 
-            ? 'Tiket berhasil dibuat atas nama pengguna lain dan saat ini menunggu approval Admin/Atasan.' 
+            ? 'Ticket successfully created on behalf of another user and is currently awaiting Admin/Manager approval.' 
             : 'Ticket created successfully.';
 
         return redirect()->route('tickets.show', $ticket)->with('success', $successMsg);
@@ -471,7 +513,7 @@ class TicketController extends Controller
 {
     $ticket = \App\Models\Ticket::find($ticketId);
     if (! $ticket) {
-        abort(404, 'Tiket tidak ditemukan.');
+        abort(404, 'Ticket not found.');
     }
 
     $attachment = \App\Models\TicketAttachment::where('id', $attachmentId)
@@ -550,7 +592,7 @@ class TicketController extends Controller
                 return back()->with('error', 'User yang dipilih tidak ditemukan.');
             }
             if (Auth::user()->role === 'technician' && $targetUser->role !== 'admin') {
-                return back()->with('error', 'Akses ditolak: Technician hanya dapat melakukan Reassign ke Admin.');
+                return back()->with('error', 'Access denied: Technician can only reassign to Admin.');
             }
         }
 
@@ -623,7 +665,7 @@ class TicketController extends Controller
     public function updateStatus(Request $request, Ticket $ticket)
     {
         if ($ticket->status === 'closed' && Auth::user()->role !== 'admin') {
-            return back()->with('error', 'Tiket yang sudah ditutup (Closed) terkunci permanen. Hanya Admin yang dapat merubahnya.');
+            return back()->with('error', 'Closed tickets are permanently locked. Only Admin can modify them.');
         }
 
         $request->validate([
@@ -631,7 +673,7 @@ class TicketController extends Controller
         ]);
 
         if (Auth::user()->role === 'technician' && $request->status === 'closed') {
-            return back()->with('error', 'Akses ditolak: Technician tidak diizinkan menutup (Close) tiket.');
+            return back()->with('error', 'Access denied: Technicians are not allowed to close tickets.');
         }
 
         if ($request->status === 'closed' && $ticket->status === 'resolved' && !$ticket->rating) {
@@ -669,7 +711,7 @@ class TicketController extends Controller
 
         $oldStatus = $ticket->status;
         
-        // KUNCI MATI STATUS: Status murni mengikuti pilihan aktif Admin / Teknisi yang sedang login
+        // STATUS LOCK: Status follows the active choice of logged in Admin / Technician
         $data = ['status' => $request->status];
 
         // Jika ada antrean approval pending (Kasus On-Behalf / Change Request), selesaikan otomatis & kirim WhatsApp Alert ke Admin
@@ -692,13 +734,13 @@ class TicketController extends Controller
                 'note'      => 'Approval automatically cleared and status locked to ' . $request->status . ' by ' . Auth::user()->name,
             ]);
 
-            // Kirim WhatsApp Alert khusus ke Admin bahwa tiket On-Behalf telah di-action/diselesaikan teknisi
+            // Send WhatsApp Alert to Admin that On-Behalf ticket has been actioned/resolved by technician
             try {
                 $waAlert = "🔔 *[TICKET APPROVAL AUTO-CLEARED]*\n\n";
                 $waAlert .= "• Ticket ID: *{$ticket->ticket_number}*\n";
                 $waAlert .= "• Action By: *" . Auth::user()->name . "*\n";
                 $waAlert .= "• Status Locked: *" . strtoupper($request->status) . "*\n\n";
-                $waAlert .= "_Status approval sebelumnya telah otomatis disetujui karena teknisi langsung merespons/menyelesaikan tiket._";
+                $waAlert .= "_Previous approval status has been auto-approved because technician directly responded/resolved the ticket._";
                 
                 $this->notifyAdminViaWa($ticket, 'On-Behalf Status Updated & Approved', $waAlert);
             } catch (\Exception $e) {
@@ -707,7 +749,7 @@ class TicketController extends Controller
         }
 
         if ($oldStatus === 'resolved' && $request->status !== 'resolved' && $request->status !== 'closed' && Auth::user()->role !== 'admin') {
-            return back()->with('error', 'Tiket yang sudah Resolved hanya dapat diubah kembali melalui tombol Reopen oleh Requester atau diubah langsung oleh Admin.');
+            return back()->with('error', 'Resolved tickets can only be changed via Reopen button by Requester or modified directly by Admin.');
             $ticket->load(['requester', 'assignee', 'assignedTechnicians']);
             $requesterPhone = $ticket->requester?->phone;
 
@@ -737,7 +779,7 @@ class TicketController extends Controller
         
         if ($request->status === 'resolved') {
             if (empty(trim($request->resolution_notes))) {
-                return back()->with('error', 'Wajib memberikan catatan/komentar solusi sebelum menyelesaikan (Resolve) tiket.');
+                return back()->with('error', 'Resolution notes/comments are required before resolving the ticket.');
             }
 
             $data['resolved_at'] = now();
@@ -769,7 +811,7 @@ class TicketController extends Controller
 
                     $this->waService->sendMessage($requesterPhone, $waMessage);
                 } catch (\Exception $e) {
-                    Log::error('Gagal mengirim WA Public Review ke Requester: ' . $e->getMessage());
+                    Log::error('Failed to send WA Public Review to Requester: ' . $e->getMessage());
                 }
             }
         }
@@ -807,12 +849,12 @@ class TicketController extends Controller
             'comment' => 'required|string',
             'attachments.*' => 'nullable|file|mimes:jpg,jpeg,png,pdf,doc,docx,xls,xlsx,zip,rar,tar,7z,mp4,mov,avi,mkv|max:20480',
         ], [
-            'attachments.*.mimes' => 'Format file lampiran tidak diizinkan. Gunakan JPG, PNG, PDF, Office, ZIP, RAR, atau Video.',
-            'attachments.*.max' => 'Ukuran setiap file lampiran maksimal 20MB.'
+            'attachments.*.mimes' => 'File format not allowed. Use JPG, PNG, PDF, Office, ZIP, RAR, or Video.',
+            'attachments.*.max' => 'Maximum file size is 20MB per attachment.'
         ]);
 
         // ==========================================
-        // AUTO-ASSIGN JIKA MASIH UNASSIGNED & YANG KOMENTAR ADMIN/TEKNISI
+        // AUTO-ASSIGN IF STILL UNASSIGNED & COMMENTER IS ADMIN/TECHNICIAN
         // ==========================================
         if (empty($ticket->assigned_to) && $ticket->assignedTechnicians->isEmpty() && in_array(Auth::user()->role, ['admin', 'technician'])) {
             $ticket->update([
@@ -835,20 +877,20 @@ class TicketController extends Controller
         }
         // ==========================================
 
-        // 1. Simpan komentar/balasan
+        // 1. Save comment/reply
         $comment = $ticket->comments()->create([
             'user_id' => auth()->id(),
             'comment' => $request->comment,
             'is_internal' => $request->has('is_internal'),
         ]);
         
-        // 2. Simpan lampiran jika ada
+        // 2. Save attachments if any
         if ($request->hasFile('attachments')) {
             foreach ($request->file('attachments') as $file) {
-                $path = $file->store('tickets/' . $ticket->id . '/comments', 'public'); // atau disk Anda
+                $path = $file->store('tickets/' . $ticket->id . '/comments', 'public');
                 
                 $ticket->attachments()->create([
-                    'ticket_comment_id' => $comment->id, // <-- Terikat langsung ke komentar ini!
+                    'ticket_comment_id' => $comment->id,
                     'ticket_id' => $ticket->id,
                     'user_id' => Auth::id(),
                     'filename' => basename($path),
@@ -860,13 +902,70 @@ class TicketController extends Controller
             }
         }
 
+        // 3. Send Comment Notification (if not internal comment)
+        if (!$request->has('is_internal')) {
+            $this->sendCommentNotification($ticket, $comment);
+        }
+
         return back()->with('success', 'Comment and attachments added successfully.');
+    }
+
+    /**
+     * Send notification when a new comment is added to a ticket
+     */
+    private function sendCommentNotification(Ticket $ticket, $comment)
+    {
+        $ticket->load(['requester', 'assignee', 'priority']);
+        $commenter = Auth::user();
+        
+        // Build recipients list (exclude commenter)
+        $recipients = collect();
+        
+        // Add requester if not the commenter
+        if ($ticket->requester && $ticket->requester->id !== $commenter->id) {
+            $recipients->push($ticket->requester);
+        }
+        
+        // Add assignee if not the commenter
+        if ($ticket->assignee && $ticket->assignee->id !== $commenter->id) {
+            $recipients->push($ticket->assignee);
+        }
+        
+        // Add admins (for visibility)
+        $admins = User::where('role', 'admin')
+            ->where('is_active', true)
+            ->where('id', '!=', $commenter->id)
+            ->get();
+        $recipients = $recipients->merge($admins)->unique('id');
+
+        // Build WA message
+        $commentPreview = \Illuminate\Support\Str::limit($comment->comment, 150);
+        $waMessage = "*[NEW COMMENT]*\n\n" .
+            "Ticket: *{$ticket->ticket_number}*\n" .
+            "Title: {$ticket->title}\n" .
+            "Comment by: *{$commenter->name}*\n\n" .
+            "💬 \"{$commentPreview}\"\n\n" .
+            "👉 " . route('tickets.show', $ticket->id);
+
+        foreach ($recipients as $user) {
+            try {
+                // Send Email
+                $user->notify(new TicketNotification($ticket, 'new_comment', "New comment by {$commenter->name}"));
+                
+                // Send WA
+                if ($user->phone) {
+                    $this->waService->sendMessage($user->phone, $waMessage);
+                }
+            } catch (\Exception $e) {
+                Log::error("Failed to send comment notification to {$user->email}: " . $e->getMessage());
+            }
+        }
     }
 
    public function reopen(Request $request, Ticket $ticket)
     {
         if ($ticket->status !== 'resolved') {
-            return back()->with('error', 'Hanya tiket dengan status Resolved yang dapat dibuka kembali.');
+            return back()->with('error', 'Only tickets with Resolved status can be reopened.');
         }
 
         $request->validate(['reason' => 'required|string|max:500']);
@@ -894,7 +993,7 @@ class TicketController extends Controller
             $ticket->load(['requester', 'priority', 'assignee']);
             $this->waService->sendMessage(
                 $ticket->assignee->phone, 
-                "*[TICKET REOPENED]*\n\nTiket {$ticket->ticket_number} Open Back by Requester ({$requesterName}) With Reason:\n{$request->reason}\n\nStatus saat ini kembali menjadi *In Progress*."
+                "*[TICKET REOPENED]*\n\nTiket {$ticket->ticket_number} Open Back by Requester ({$requesterName}) With Reason:\n{$request->reason}\n\nCurrent status changed back to *In Progress*."
             );
             $ticket->assignee->notify(new TicketNotification($ticket, 'reopened', $request->reason));
         }
@@ -969,7 +1068,7 @@ class TicketController extends Controller
         ]);
 
         if ($request->action === 'close' && Auth::user()->role === 'technician') {
-            return back()->with('error', 'Akses ditolak: Technician tidak diizinkan melakukan Close tiket massal.');
+            return back()->with('error', 'Access denied: Technicians are not allowed to bulk close tickets.');
         }
 
         $tickets = Ticket::whereIn('id', $request->ticket_ids)->get();
@@ -998,7 +1097,7 @@ class TicketController extends Controller
     public function rateAndClose(Request $request, Ticket $ticket)
     {
         if ($ticket->status !== 'resolved') {
-            return back()->with('error', 'Hanya tiket dengan status Resolved yang dapat diulas dan ditutup.');
+            return back()->with('error', 'Only tickets with Resolved status can be reviewed and closed.');
         }
 
         $request->validate([
@@ -1054,7 +1153,7 @@ class TicketController extends Controller
             ]
         );
 
-        // Ubah Status Tiket Menjadi Closed
+        // Change Ticket Status to Closed
         $ticket->update([
             'status'    => 'closed',
             'closed_at' => now(),
@@ -1066,10 +1165,10 @@ class TicketController extends Controller
             'field'     => 'status',
             'old_value' => 'resolved',
             'new_value' => 'closed',
-            'note'      => "Tiket diselesaikan dan diulas oleh {$requesterName} dengan rating: " . round($avgRating) . ' Bintang',
+            'note'      => "Ticket resolved and reviewed by {$requesterName} with rating: " . round($avgRating) . ' Stars',
         ]);
 
-        // Eksekusi Notifikasi WhatsApp
+        // Execute WhatsApp Notification
         try {
             $this->waService->notifyTicketClosed($ticket);
             $this->notifyAdminViaWa($ticket, 'Ticket Closed & Rated', "Requester: {$requesterName} | Rating: " . round($avgRating) . "/5\nFeedback: {$combinedFeedback}");
@@ -1078,10 +1177,10 @@ class TicketController extends Controller
                 $ticket->assignee->notify(new TicketNotification($ticket, 'closed'));
             }
         } catch (\Exception $e) {
-            Log::error('Gagal mengirim WA Rate & Close: ' . $e->getMessage());
+            Log::error('Failed to send WA Rate & Close: ' . $e->getMessage());
         }
 
-        return back()->with('success', 'Terima kasih! Tiket telah berhasil ditutup dan ulasan Anda telah disimpan.');
+        return back()->with('success', 'Thank you! Ticket has been successfully closed and your review has been saved.');
     }
 
    public function myTickets(Request $request)
@@ -1105,7 +1204,7 @@ class TicketController extends Controller
         if ($user->role === 'user') {
             $query->where('requester_id', $user->id);
         } elseif ($user->role === 'technician' || $user->role === 'admin') {
-            // My Tickets menampilkan tiket yang di-assign ke teknisi tersebut ATAU yang dibuat oleh mereka
+            // My Tickets shows tickets assigned to the technician OR created by them
             $query->where(function($q) use ($user) {
                 $q->where('assigned_to', $user->id)
                   ->orWhereHas('assignedTechnicians', function($t) use ($user) {
@@ -1134,13 +1233,13 @@ class TicketController extends Controller
         if ($request->filled('search')) {
     $search = trim($request->search);
     $query->where(function($q) use ($search) {
-        // 1. Cari di Kolom Utama Tiket
+        // 1. Search in Main Ticket Columns
         $q->where('ticket_number', 'like', "%{$search}%")
           ->orWhere('title', 'like', "%{$search}%")
           ->orWhere('description', 'like', "%{$search}%")
           ->orWhere('vessel_name', 'like', "%{$search}%")
 
-        // 2. Cari di Data Requester (Pembuat Tiket)
+        // 2. Search in Requester Data (Ticket Creator)
           ->orWhereHas('requester', function($rq) use ($search) {
               $rq->where('full_name', 'like', "%{$search}%")
                  ->orWhere('name', 'like', "%{$search}%")
@@ -1164,7 +1263,7 @@ class TicketController extends Controller
               $prioQ->where('name', 'like', "%{$search}%");
           })
 
-          // 5. Cari di Data Teknisi / Assignee (Single & Multiple Assignees)
+          // 5. Search in Technician / Assignee Data (Single & Multiple Assignees)
           ->orWhereHas('assignedTechnicians', function($techQ) use ($search) {
               $techQ->where('full_name', 'like', "%{$search}%")
                     ->orWhere('name', 'like', "%{$search}%");
@@ -1193,7 +1292,7 @@ class TicketController extends Controller
     {
         // 1. Pastikan hanya Admin atau Technician yang boleh merubah prioritas/impact
         if (!in_array(Auth::user()->role, ['admin', 'technician'])) {
-            return back()->with('error', 'Akses ditolak: Hanya Admin dan Teknisi yang diizinkan menyesuaikan Prioritas & Impact.');
+            return back()->with('error', 'Access denied: Only Admin and Technicians are allowed to adjust Priority & Impact.');
         }
 
         $request->validate([
@@ -1211,7 +1310,7 @@ class TicketController extends Controller
         // 2. Hitung ulang SLA Due Date berdasarkan SLA jam dari prioritas baru
         $newDueDate = $this->slaCalculator->calculateDueDate($ticket->created_at, $newPriority->sla_hours ?? 24);
 
-        // 3. Update data tiket
+        // 3. Update ticket data
         $ticket->update([
             'priority_id' => $newPriority->id,
             'impact'      => $request->impact ?? $ticket->impact,
@@ -1220,12 +1319,12 @@ class TicketController extends Controller
         ]);
 
         // 4. Catat riwayat perubahan ke TicketHistory
-        $note = "Prioritas diubah dari {$oldPriority} ke {$newPriority->name}";
+        $note = "Priority changed from {$oldPriority} to {$newPriority->name}";
         if ($request->impact && $request->impact !== $oldImpact) {
-            $note .= " | Impact diubah dari " . ucfirst($oldImpact) . " ke " . ucfirst($request->impact);
+            $note .= " | Impact changed from " . ucfirst($oldImpact) . " to " . ucfirst($request->impact);
         }
         if ($request->filled('reason')) {
-            $note .= " (Alasan: " . $request->reason . ")";
+            $note .= " (Reason: " . $request->reason . ")";
         }
 
         TicketHistory::create([
@@ -1240,6 +1339,69 @@ class TicketController extends Controller
         // 5. Kirim Notifikasi WA ke Admin/Teknisi
         $this->notifyAdminViaWa($ticket, 'Priority Adjusted by Admin/Tech', $note);
 
-        return back()->with('success', "Prioritas tiket berhasil disesuaikan menjadi {$newPriority->name} dan target SLA Due Date telah diperbarui.");
+        return back()->with('success', "Ticket priority successfully adjusted to {$newPriority->name} and the SLA due date has been updated.");
+    }
+
+    /**
+     * Export single ticket detail as a well-formatted PDF report (for evidence/documentation purposes).
+     */
+    public function exportPdf(Ticket $ticket)
+    {
+        $this->authorizeTicketAccess($ticket);
+
+        $ticket->load([
+            'requester',
+            'assignee',
+            'priority',
+            'category',
+            'company',
+            'vendor',
+            'assets',
+            'rating',
+            'attachments' => function ($q) {
+                $q->whereNull('ticket_comment_id');
+            },
+            'histories.user',
+            'comments' => function ($q) {
+                $q->orderBy('created_at');
+            },
+            'comments.user',
+            'comments.attachments',
+        ]);
+
+        // Merge histories & comments into a single chronological timeline for the report
+        $timeline = collect();
+
+        foreach ($ticket->histories as $history) {
+            $timeline->push([
+                'type'       => 'history',
+                'user'       => $history->user->name ?? 'System',
+                'created_at' => $history->created_at,
+                'content'    => $history->note ?: trim("Field '{$history->field}' changed from '{$history->old_value}' to '{$history->new_value}'"),
+            ]);
+        }
+
+        foreach ($ticket->comments as $comment) {
+            $timeline->push([
+                'type'       => $comment->is_internal ? 'internal_note' : 'comment',
+                'user'       => $comment->user->name ?? 'Unknown',
+                'created_at' => $comment->created_at,
+                'content'    => $comment->comment,
+                'attachments' => $comment->attachments,
+            ]);
+        }
+
+        $timeline = $timeline->sortBy('created_at')->values();
+
+        $pdf = Pdf::loadView('exports.ticket-detail-pdf', [
+            'ticket'      => $ticket,
+            'timeline'    => $timeline,
+            'generatedAt' => now(),
+            'generatedBy' => Auth::user(),
+        ])->setPaper('a4', 'portrait');
+
+        $filename = 'Ticket-Report-' . $ticket->ticket_number . '.pdf';
+
+        return $pdf->stream($filename);
     }
 }

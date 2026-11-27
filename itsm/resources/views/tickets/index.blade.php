@@ -84,6 +84,16 @@
                 </select>
             </div>
 
+            <!-- Scheduled Filter -->
+            <div>
+                <label class="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">Schedule</label>
+                <select name="scheduled" class="w-full border border-gray-200 rounded-lg px-3 py-2 text-xs bg-gray-50/50 focus:bg-white focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition">
+                    <option value="">All Tickets</option>
+                    <option value="scheduled" {{ request('scheduled') === 'scheduled' ? 'selected' : '' }}>📅 Scheduled Only</option>
+                    <option value="not_scheduled" {{ request('scheduled') === 'not_scheduled' ? 'selected' : '' }}>Regular (Non-Scheduled)</option>
+                </select>
+            </div>
+
             <!-- Search & Action Buttons -->
             <div class="flex items-center gap-2 lg:col-span-6 pt-2 border-t border-gray-100 justify-between">
                 <div class="relative flex-1 max-w-lg">
@@ -169,6 +179,9 @@
                     @endcan
                     <td class="px-6 py-4">
                         <span class="text-sm font-semibold text-brand-600">{{ $ticket->ticket_number }}</span>
+                        @if($ticket->is_scheduled)
+                        <span class="block text-[10px] font-bold text-indigo-600 mt-0.5"><i class="fas fa-calendar-alt"></i> {{ $ticket->scheduled_date ? $ticket->scheduled_date->format('d M') : 'Scheduled' }}</span>
+                        @endif
                     </td>
                     <td class="px-6 py-4">
                         <p class="text-sm font-medium text-gray-900">{{ Str::limit($ticket->title, 40) }}</p>

@@ -47,7 +47,7 @@ class TechnicianPerformanceExport implements FromCollection, WithHeadings, WithM
     public function headings(): array
     {
         return [
-            'Nama Teknisi', 'Tickets Resolved', 'Avg Rating',
+            'Technician Name', 'Tickets Resolved', 'Avg Rating',
             'Avg Response Rating', 'Avg Resolution Rating',
             'Avg Professionalism', 'Avg Resolution Time (min)',
         ];

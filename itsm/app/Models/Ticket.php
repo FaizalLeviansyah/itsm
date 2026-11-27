@@ -19,6 +19,9 @@ class Ticket extends Model
         'impact', 'urgency', 'type', 'location', 'vessel_name', 'vessel_id',
         'company_id', 'vendor_id', 'due_date', 'first_response_at', 'resolved_at', 'closed_at',
         'assigned_at', 'resolution_notes', 'sla_breached',
+        // Scheduled Ticket Fields
+        'is_scheduled', 'scheduled_date', 'scheduled_end_date', 'schedule_type',
+        'schedule_notes', 'schedule_reminder_sent', 'reminder_days_before',
     ];
 
         // 2. Tambahkan event booted agar token ter-generate otomatis saat pembuatannya
@@ -38,6 +41,11 @@ class Ticket extends Model
         'closed_at' => 'datetime',
         'assigned_at' => 'datetime',
         'sla_breached' => 'boolean',
+        // Scheduled Ticket Casts
+        'is_scheduled' => 'boolean',
+        'scheduled_date' => 'datetime',
+        'scheduled_end_date' => 'datetime',
+        'schedule_reminder_sent' => 'boolean',
     ];
 
     public static function generateTicketNumber(): string

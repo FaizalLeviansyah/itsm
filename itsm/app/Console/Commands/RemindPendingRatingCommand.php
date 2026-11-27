@@ -14,7 +14,7 @@ class RemindPendingRatingCommand extends Command
 
     public function handle(WhatsAppService $waService)
     {
-        // Ambil tiket resolved yang belum di-rating & berumur setidaknya 1 hari
+        // Get resolved tickets that have not been rated & berumur setidaknya 1 hari
         $tickets = Ticket::where('status', 'resolved')
             ->doesntHave('rating')
             ->whereNotNull('public_token')

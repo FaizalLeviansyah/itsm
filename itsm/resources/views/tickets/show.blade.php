@@ -9,6 +9,9 @@
             <span class="text-sm text-gray-500">TICKET {{ $ticket->ticket_number }}</span>
             @php $priorityBg = ['Critical'=>'bg-red-100 text-red-700','High'=>'bg-orange-100 text-orange-700','Medium'=>'bg-amber-100 text-amber-700','Low'=>'bg-gray-100 text-gray-600']; @endphp
             <span class="text-xs font-bold uppercase px-2 py-0.5 rounded {{ $priorityBg[$ticket->priority->name] ?? 'bg-gray-100 text-gray-600' }}">{{ $ticket->priority->name }} Priority</span>
+            @if($ticket->is_scheduled)
+            <span class="text-xs font-bold text-indigo-700 bg-indigo-100 px-2 py-0.5 rounded flex items-center gap-1"><i class="fas fa-calendar-alt text-[10px]"></i> Scheduled</span>
+            @endif
             @if($ticket->is_overdue)
             <span class="text-xs font-bold text-red-600 bg-red-50 px-2 py-0.5 rounded animate-pulse">⚠️ SLA BREACH</span>
             @endif
@@ -37,7 +40,13 @@
             <button onclick="document.getElementById('status-modal').classList.toggle('hidden')" class="inline-flex items-center gap-2 px-4 py-2 border border-gray-200 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-50 transition">
                 <i class="fas fa-tasks text-xs text-gray-400"></i> Change Status
             </button>
+            <button onclick="document.getElementById('priority-modal').classList.toggle('hidden')" class="inline-flex items-center gap-2 px-4 py-2 border border-gray-200 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-50 transition">
+                <i class="fas fa-sliders-h text-xs text-gray-400"></i> Adjust Priority/SLA
+            </button>
         @endcan
+        <a href="{{ route('tickets.export.pdf', $ticket) }}" target="_blank" class="inline-flex items-center gap-2 px-4 py-2 bg-gray-800 hover:bg-gray-900 rounded-lg text-sm font-medium text-white transition">
+            <i class="fas fa-file-pdf text-xs text-red-400"></i> Export PDF
+        </a>
     </div>
 </div>
 
@@ -98,6 +107,57 @@
             </div>
         @endif
         <!-- END TAMBAHAN: BANNER & ACTION APPROVAL -->
+
+        <!-- SCHEDULED TICKET INFO BANNER -->
+        @if($ticket->is_scheduled)
+        <div class="bg-indigo-50 border-2 border-indigo-200 rounded-xl p-5 mb-6">
+            <div class="flex items-start gap-4">
+                <div class="w-10 h-10 bg-indigo-100 rounded-lg flex items-center justify-center shrink-0">
+                    <i class="fas fa-calendar-alt text-indigo-600 text-lg"></i>
+                </div>
+                <div class="flex-1">
+                    <div class="flex items-center gap-2 mb-1">
+                        <h3 class="text-base font-bold text-indigo-900">Scheduled Request</h3>
+                        <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full 
+                            {{ $ticket->schedule_type === 'one_time' ? 'bg-indigo-100 text-indigo-700' : 'bg-purple-100 text-purple-700' }}">
+                            {{ $ticket->schedule_type === 'one_time' ? 'One-Time' : ucfirst($ticket->schedule_type) }}
+                        </span>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3">
+                        <div class="flex items-center gap-2 text-sm">
+                            <i class="fas fa-play-circle text-indigo-500 w-4"></i>
+                            <span class="text-gray-600">Start:</span>
+                            <span class="font-semibold text-gray-900">{{ $ticket->scheduled_date ? $ticket->scheduled_date->format('d M Y, H:i') : '-' }}</span>
+                        </div>
+                        @if($ticket->scheduled_end_date)
+                        <div class="flex items-center gap-2 text-sm">
+                            <i class="fas fa-stop-circle text-indigo-500 w-4"></i>
+                            <span class="text-gray-600">End:</span>
+                            <span class="font-semibold text-gray-900">{{ $ticket->scheduled_end_date->format('d M Y, H:i') }}</span>
+                        </div>
+                        @endif
+                        @if($ticket->reminder_days_before > 0)
+                        <div class="flex items-center gap-2 text-sm">
+                            <i class="fas fa-bell text-indigo-500 w-4"></i>
+                            <span class="text-gray-600">Reminder:</span>
+                            <span class="font-semibold text-gray-900">H-{{ $ticket->reminder_days_before }}</span>
+                            @if($ticket->schedule_reminder_sent)
+                                <span class="text-[10px] bg-green-100 text-green-700 px-1.5 py-0.5 rounded">Sent</span>
+                            @endif
+                        </div>
+                        @endif
+                    </div>
+                    @if($ticket->schedule_notes)
+                    <div class="mt-3 pt-3 border-t border-indigo-200">
+                        <p class="text-xs text-indigo-800"><i class="fas fa-sticky-note mr-1"></i> <strong>Notes:</strong> {{ $ticket->schedule_notes }}</p>
+                    </div>
+                    @endif
+                </div>
+            </div>
+        </div>
+        @endif
+        <!-- END SCHEDULED TICKET INFO -->
+
         <!-- Description -->
         <div class="bg-white rounded-xl border border-gray-100 p-6">
             <div class="flex items-center gap-2 mb-4">
@@ -619,7 +679,7 @@
                         PIC: {{ $ticket->vendor->contact_person ?? '-' }} ({{ $ticket->vendor->phone ?? '-' }})
                     </div>
                     <p class="text-[10px] text-amber-700 italic mt-1.5">
-                        ℹ️ Tiket ini dipisahkan dari KPI Internal Teknisi (Masuk ke metrik performa vendor).
+                        ℹ️ This ticket is separated from the Technician's Internal KPIs (included in vendor performance metrics).
                     </p>
                 </div>
                 @endif
@@ -759,7 +819,7 @@
                     </div>
                     <div class="bg-emerald-100/60 text-emerald-900 text-[10px] font-medium p-1.5 rounded flex items-center gap-1.5">
                         <i class="fas fa-shield-alt text-emerald-700 shrink-0"></i> 
-                        <span><strong>KPI Split:</strong> Terisolasi dari metrik teknisi internal.</span>
+                        <span><strong>KPI Split:</strong> Isolated from internal technical metrics.</span>
                     </div>
                 </div>
 
@@ -776,7 +836,7 @@
                     <input type="hidden" name="note" value="Vendor removed via sidebar quick action">
 
                     <button type="submit" class="w-full bg-red-50 hover:bg-red-100 text-red-700 font-semibold py-1.5 px-3 rounded-lg text-xs transition border border-red-200 flex items-center justify-center gap-1.5 cursor-pointer">
-                        <i class="fas fa-unlink text-xs"></i> Lepas Vendor (Kembalikan ke Internal IT)
+                        <i class="fas fa-unlink text-xs"></i> Terminate Vendor Contract (Return to Internal IT)
                     </button>
                 </form>
 
@@ -976,6 +1036,50 @@
             <div class="flex justify-end gap-2">
                 <button type="button" onclick="document.getElementById('status-modal').classList.add('hidden')" class="px-4 py-2 border border-gray-200 rounded-lg text-sm">Cancel</button>
                 <button type="submit" class="px-4 py-2 bg-brand-500 text-white rounded-lg text-sm font-semibold">Update</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Adjust Priority/SLA Modal -->
+<div id="priority-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/30" onclick="if(event.target===this)this.classList.add('hidden')">
+    <div class="bg-white rounded-xl shadow-xl w-full max-w-md p-6">
+        <h3 class="text-lg font-semibold text-gray-900 mb-1">Adjust Priority / SLA</h3>
+        <p class="text-xs text-gray-500 mb-4">Use this if the initial priority was set incorrectly (e.g. the user set the SLA too high). The SLA due date will be automatically recalculated.</p>
+        <form action="{{ route('tickets.updatePriority', $ticket) }}" method="POST">
+            @csrf
+            <div class="mb-3">
+                <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">Priority</label>
+                <select name="priority_id" required class="w-full border border-gray-200 rounded-lg px-4 py-2.5 text-sm">
+                    @foreach(\App\Models\Priority::orderBy('sort_order')->get() as $p)
+                    <option value="{{ $p->id }}" {{ $ticket->priority_id == $p->id ? 'selected' : '' }}>
+                        {{ $p->name }} ({{ $p->sla_hours }}h Resolution)
+                    </option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="grid grid-cols-2 gap-3 mb-3">
+                <div>
+                    <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">Impact</label>
+                    <select name="impact" class="w-full border border-gray-200 rounded-lg px-3 py-2.5 text-sm">
+                        @foreach(['low'=>'Low','medium'=>'Medium','high'=>'High','critical'=>'Critical'] as $val => $label)
+                        <option value="{{ $val }}" {{ $ticket->impact === $val ? 'selected' : '' }}>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">Urgency</label>
+                    <select name="urgency" class="w-full border border-gray-200 rounded-lg px-3 py-2.5 text-sm">
+                        @foreach(['low'=>'Low','medium'=>'Medium','high'=>'High','critical'=>'Critical'] as $val => $label)
+                        <option value="{{ $val }}" {{ $ticket->urgency === $val ? 'selected' : '' }}>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                </div>
+            </div>
+            <textarea name="reason" rows="2" maxlength="255" class="w-full border border-gray-200 rounded-lg px-4 py-2.5 text-sm mb-4" placeholder="Reason for adjustment (optional, e.g. SLA was set incorrectly by the user)..."></textarea>
+            <div class="flex justify-end gap-2">
+                <button type="button" onclick="document.getElementById('priority-modal').classList.add('hidden')" class="px-4 py-2 border border-gray-200 rounded-lg text-sm">Cancel</button>
+                <button type="submit" class="px-4 py-2 bg-brand-500 text-white rounded-lg text-sm font-semibold">Update Priority & SLA</button>
             </div>
         </form>
     </div>

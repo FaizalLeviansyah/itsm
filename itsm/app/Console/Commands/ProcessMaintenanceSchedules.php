@@ -56,7 +56,7 @@ class ProcessMaintenanceSchedules extends Command
             // Notify assignee
             if ($schedule->assignee) {
                 $phone = $schedule->assignee->phone ?? config('services.whatsapp.default_to');
-                $waService->sendMessage($phone, "🔧 *Preventive Maintenance*\n\nAsset: {$schedule->asset->name}\nJadwal: Hari ini\nTicket: {$ticket->ticket_number}\n\nSilakan lakukan maintenance sesuai prosedur.");
+                $waService->sendMessage($phone, "🔧 *Preventive Maintenance*\n\nAsset: {$schedule->asset->name}\nSchedule: Today\nTicket: {$ticket->ticket_number}\n\nPlease perform maintenance according to procedure.");
             }
 
             $created++;

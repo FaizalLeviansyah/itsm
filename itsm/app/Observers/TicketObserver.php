@@ -41,43 +41,43 @@ class TicketObserver
      */
     public function updated(Ticket $ticket): void
     {
-        // 1. Jika ada perubahan Assignee (Assign / Reassign)
+        // 1. If Assignee changed (Assign / Reassign)
         if ($ticket->isDirty('assigned_to')) {
             $ticket->load(['assignee', 'requester', 'priority']);
             
-            // 1. Notifikasi ke Teknisi Baru
+            // 1. Notify new Technician (WA + Email)
             if ($ticket->assignee) {
                 try {
                     $this->waService->sendMessage(
                         $ticket->assignee->phone,
-                        "*[TICKET ASSIGNED]*\n\nTiket baru ditugaskan kepada Anda:\n" .
+                        "*[TICKET ASSIGNED]*\n\nA new ticket has been assigned to you:\n" .
                         "Ticket: *{$ticket->ticket_number}*\n" .
                         "Title: {$ticket->title}\n" .
                         "Priority: " . ($ticket->priority->name ?? '-') . "\n" .
-                        "Silakan cek sistem ITSM untuk memproses."
+                        "Please check the ITSM system to process."
                     );
                     $ticket->assignee->notify(new TicketNotification($ticket, 'assigned'));
                 } catch (\Exception $e) {
-                    Log::error('Notifikasi Assign ke Teknisi Gagal: ' . $e->getMessage());
+                    Log::error('Failed to send assign notification to technician: ' . $e->getMessage());
                 }
             }
 
-            // 2. Notifikasi ke Requester (Memastikan Pembuat Tiket Tahu Tiketnya Di-assign)
+            // 2. Notify Requester (WA + Email)
             if ($ticket->requester && $ticket->requester->phone) {
                 try {
-                    $techName = $ticket->assignee->name ?? 'Teknisi';
+                    $techName = $ticket->assignee->name ?? 'Technician';
                     $this->waService->sendMessage(
                         $ticket->requester->phone,
-                        "*[TICKET UPDATE]*\n\nTiket Anda *{$ticket->ticket_number}* saat ini telah di-assign dan sedang ditangani oleh *{$techName}*."
+                        "*[TICKET UPDATE]*\n\nYour ticket *{$ticket->ticket_number}* has been assigned and is now being handled by *{$techName}*."
                     );
                     $ticket->requester->notify(new TicketNotification($ticket, 'assigned'));
                 } catch (\Exception $e) {
-                    Log::error('Notifikasi Assign ke Requester Gagal: ' . $e->getMessage());
+                    Log::error('Failed to send assign notification to requester: ' . $e->getMessage());
                 }
             }
         }
 
-        // 2. Jika terjadi perubahan Status
+        // 2. If Status changed - Send WA + Email
         if ($ticket->isDirty('status')) {
             $ticket->load(['assignee', 'requester', 'priority']);
             $newStatus = $ticket->status;
@@ -86,15 +86,30 @@ class TicketObserver
             if ($ticket->requester) $recipients->push($ticket->requester);
             if ($ticket->assignee) $recipients->push($ticket->assignee);
             
-            // Tambahkan admin agar tetap memantau
+            // Include admins to monitor
             $admins = User::where('role', 'admin')->where('is_active', true)->get();
             $recipients = $recipients->merge($admins)->unique('id');
 
+            // Build WA message for status change
+            $statusLabel = ucfirst(str_replace('_', ' ', $newStatus));
+            $waMessage = "*[TICKET STATUS UPDATE]*\n\n" .
+                "Ticket: *{$ticket->ticket_number}*\n" .
+                "Title: {$ticket->title}\n" .
+                "New Status: *{$statusLabel}*\n" .
+                "Priority: " . ($ticket->priority->name ?? '-') . "\n\n" .
+                "👉 " . route('tickets.show', $ticket->id);
+
             foreach ($recipients as $user) {
                 try {
+                    // Send Email
                     $user->notify(new TicketNotification($ticket, $newStatus));
+                    
+                    // Send WA
+                    if ($user->phone) {
+                        $this->waService->sendMessage($user->phone, $waMessage);
+                    }
                 } catch (\Exception $e) {
-                    Log::error("Gagal mengirim email status update ke {$user->email}: " . $e->getMessage());
+                    Log::error("Failed to send status update to {$user->email}: " . $e->getMessage());
                 }
             }
         }

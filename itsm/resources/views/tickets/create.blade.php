@@ -41,11 +41,11 @@
                     <div class="p-4 bg-amber-50/80 border-2 border-amber-300 rounded-xl shadow-sm">
                         <div class="flex items-center justify-between mb-2">
                             <label class="block text-xs font-bold text-amber-900 uppercase tracking-wide flex items-center gap-1.5">
-                                <i class="fas fa-user-friends text-amber-600"></i> Request On Behalf Of (Opsional)
+                                <i class="fas fa-user-friends text-amber-600"></i> Request On Behalf Of (Optional)
                             </label>
-                            <!-- Filter Toggle Office / Vessel dengan Warna Kontras & Elegan -->
+                            <!-- Filter Toggle Office / Vessel -->
                             <select onchange="filterUserLocation(this.value)" class="text-xs font-bold border-2 border-amber-400 rounded-lg px-3 py-1.5 bg-amber-500 text-white focus:ring-2 focus:ring-amber-500/20 focus:border-amber-600 cursor-pointer shadow">
-                                <option value="all" class="bg-white text-gray-800 font-normal">📁 Semua User</option>
+                                <option value="all" class="bg-white text-gray-800 font-normal">📁 All Users</option>
                                 <option value="office" class="bg-white text-gray-800 font-normal">🏢 Office (On-Shore)</option>
                                 <option value="vessel" class="bg-white text-gray-800 font-normal">🚢 Vessel (Off-Shore)</option>
                             </select>
@@ -54,7 +54,7 @@
                        <!-- On Behalf Select (Dengan event Listener onchange) -->
                        <!-- On Behalf Select dengan Search Box Select2 -->
                        <select name="requester_id" id="on_behalf_select" class="w-full select2-searchable" onchange="handleRequesterChange(this)" {{ old('vendor_id') ? 'disabled' : '' }}>
-                            <option value="" data-location="all" data-company="{{ auth()->user()->company->name ?? 'PT Amarin Ship Management' }}" data-requester-name="{{ auth()->user()->name }}" data-is-vendor="false" data-user-type="Office Employee">-- Buat Tiket Untuk Diri Sendiri ({{ auth()->user()->name }}) --</option>
+                            <option value="" data-location="all" data-company="{{ auth()->user()->company->name ?? 'PT Amarin Ship Management' }}" data-requester-name="{{ auth()->user()->name }}" data-is-vendor="false" data-user-type="Office Employee">-- Create Ticket For Myself ({{ auth()->user()->name }}) --</option>
                             @foreach(\App\Models\User::where('id', '!=', auth()->id())->where('is_active', true)->orderBy('name')->get() as $u)
                                 @php
                                     $isVendor = str_contains(strtolower($u->email), 'vendor') || ($u->company && str_contains(strtolower($u->company->name), 'vendor')) || str_contains(strtolower($u->position ?? ''), 'vendor');
@@ -82,10 +82,9 @@
                             @endforeach
                         </select>
 
-                        <!-- Sidebar Additional Info Company (Dinamis dengan ID display_company_text) -->
-                        <!-- Kotak Informasi PT di bawah dropdown On Behalf -->
+                        <!-- Sidebar Additional Info Company -->
                         <div class="mt-3 bg-white/90 p-2.5 rounded-lg border border-amber-200">
-                            <span class="text-[11px] font-medium text-amber-900">From Company : </span>
+                            <span class="text-[11px] font-medium text-amber-900">From Company: </span>
                             <span class="text-xs font-bold text-brand-600 company-display-text">
                                 {{ auth()->user()->company->name ?? 'PT Amarin Ship Management' }}
                             </span>
@@ -166,8 +165,28 @@
                     <textarea name="description" id="ticket-description-box" rows="5" required
                         class="w-full border border-gray-200 rounded-lg px-4 py-3 text-sm focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition"
                         placeholder="Describe your issue in detail. Tip: You can directly paste (Ctrl+V) images copied from WhatsApp Desktop or anywhere here...">{{ old('description') }}</textarea>
-                    <p class="text-[11px] text-brand-600 font-medium mt-1">💡 Tips: Anda bisa langsung tekan <strong>Ctrl + V</strong> di dalam kotak teks untuk melampirkan gambar (IMG, PDF, dll.) tanpa harus di-download terlebih dahulu!</p>
+                    <p class="text-[11px] text-brand-600 font-medium mt-1">💡 Tips: You can directly press <strong>Ctrl + V</strong> inside the text box to attach images (IMG, PDF, etc.) without downloading first!</p>
                 </div>
+
+                <!-- SCHEDULED TICKET SECTION -->
+                <div class="p-4 bg-indigo-50/80 border-2 border-indigo-200 rounded-xl">
+                    <div class="flex items-center gap-3 mb-4">
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" name="is_scheduled" id="is_scheduled" value="1" class="sr-only peer" {{ old('is_scheduled') ? 'checked' : '' }} onchange="toggleScheduleFields()">
+                            <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-indigo-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+                        </label>
+                        <div>
+                            <span class="text-sm font-bold text-indigo-900 flex items-center gap-2">
+                                <i class="fas fa-calendar-alt text-indigo-600"></i> Scheduled Request (Training, Meeting, Installation, etc.)
+                            </span>
+                            <p class="text-xs text-indigo-600 mt-0.5">Enable if this request needs to be scheduled for a specific date</p>
+                        </div>
+                    </div>
+                    <div id="schedule_fields" class="{{ old('is_scheduled') ? '' : 'hidden' }} space-y-4 pt-4 border-t border-indigo-200">
+                        @include('tickets.partials.schedule-fields')
+                    </div>
+                </div>
+                <!-- END SCHEDULED TICKET SECTION -->
 
                 <!-- Attachments -->
                 <div>
@@ -633,7 +652,7 @@ function handleRequesterChange(selectEl) {
                 badgeEl.className = 'inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200 shadow-xs';
                 badgeEl.innerHTML = '<i class="fas fa-user-check text-[10px]"></i> ' + userType;
             }
-        }
+        } 
     } else {
         vendorSelect.disabled = false;
         document.getElementById('display_requester_name').innerText = "{{ auth()->user()->name }}";
@@ -681,6 +700,27 @@ function loadSubCategories(categoryId) {
         })
         .catch(() => wrap.classList.add('hidden'));
 }
+</script>
+<script>
+// Toggle Schedule Fields
+function toggleScheduleFields() {
+    const checkbox = document.getElementById('is_scheduled');
+    const fields = document.getElementById('schedule_fields');
+    const scheduledDateInput = document.getElementById('scheduled_date');
+    
+    if (checkbox.checked) {
+        fields.classList.remove('hidden');
+        scheduledDateInput.setAttribute('required', 'required');
+    } else {
+        fields.classList.add('hidden');
+        scheduledDateInput.removeAttribute('required');
+    }
+}
+
+// Initialize on page load
+document.addEventListener('DOMContentLoaded', function() {
+    toggleScheduleFields();
+});
 </script>
 <script>
 // Event listener paste langsung di halaman Create Ticket (Description Box)

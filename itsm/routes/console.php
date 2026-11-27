@@ -19,3 +19,9 @@ Schedule::command('tickets:escalate')->everyTenMinutes();
 
 // Send daily WA reminder to requesters for unrated resolved tickets (9am)
 Schedule::command('itsm:remind-rating')->dailyAt('09:00');
+
+// Scheduled Ticket Reminders - Run daily at 08:00 AM
+Schedule::command('tickets:send-schedule-reminders')->dailyAt('08:00');
+
+// Process Recurring Tickets - Run daily at 01:00 AM
+Schedule::command('tickets:process-recurring')->dailyAt('01:00');

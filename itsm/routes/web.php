@@ -80,6 +80,9 @@ Route::middleware('auth')->group(function () {
     Route::post('/tickets/{ticket}/priority', [TicketController::class, 'updatePriority'])->name('tickets.updatePriority');
     // ==========================================
 
+    // Export Single Ticket as PDF Report (Evidence)
+    Route::get('/tickets/{ticket}/export/pdf', [TicketController::class, 'exportPdf'])->name('tickets.export.pdf');
+
     // Dashboard
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     

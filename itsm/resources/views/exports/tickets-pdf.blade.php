@@ -24,8 +24,8 @@
 </head>
 <body>
     <div class="header">
-        <h1>Amarin ITSM - Laporan Ticket</h1>
-        <p>Periode: {{ ucfirst($period) }} | Generated: {{ now()->format('d M Y H:i') }}</p>
+        <h1>Amarin ITSM - Ticket Report</h1>
+        <p>Period: {{ ucfirst($period) }} | Generated: {{ now()->format('d M Y H:i') }}</p>
     </div>
 
     <div class="stats">
@@ -47,14 +47,14 @@
         </div>
     </div>
 
-    <div class="section-title">Daftar Ticket</div>
+    <div class="section-title">Ticket List</div>
     <table>
         <thead>
             <tr>
-                <th>No. Ticket</th>
-                <th>Judul</th>
-                <th>Kategori</th>
-                <th>Prioritas</th>
+                <th>Ticket No.</th>
+                <th>Title</th>
+                <th>Category</th>
+                <th>Priority</th>
                 <th>Status</th>
                 <th>Requester</th>
                 <th>Assignee</th>
@@ -80,11 +80,11 @@
     </table>
 
     @if($techPerformance->count() > 0)
-    <div class="section-title">Performa Teknisi</div>
+    <div class="section-title">Technician Performance</div>
     <table>
         <thead>
             <tr>
-                <th>Nama</th>
+                <th>Name</th>
                 <th>Resolved</th>
                 <th>Avg Rating</th>
             </tr>

@@ -31,7 +31,7 @@ class TicketReportExport implements FromCollection, WithHeadings, WithMapping, W
     public function headings(): array
     {
         return [
-            'No. Ticket', 'Judul', 'Tipe', 'Kategori', 'Prioritas',
+            'Ticket No.', 'Title', 'Type', 'Category', 'Priority',
             'Status', 'Requester', 'Assignee', 'Vessel',
             'Created', 'Resolved', 'SLA Hours', 'SLA Breach',
             'Resolution Time (min)', 'Rating',

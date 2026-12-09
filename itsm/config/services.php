@@ -37,8 +37,10 @@ return [
 
     'whatsapp' => [
         'api_url' => env('WA_API_URL', 'https://wa.amarin.biz.id/message/send-text'),
-        'session' => env('WA_SESSION', 'notif'),
+        'document_api_url' => env('WA_DOCUMENT_API_URL', 'https://wa.amarin.biz.id/message/send-document'),
+        'session' => env('WA_SESSION', 'notification'),
         'default_to' => env('WA_DEFAULT_TO', '628563339320'),
+        'api_key' => env('WA_API_KEY'),
     ],
 
     /*

@@ -15,6 +15,7 @@ class Ticket extends Model
 
     protected $fillable = [
         'ticket_number', 'public_token', 'title', 'description', 'category_id', 'sub_category_id',
+        'submission_key', 'submission_user_id', 'recurring_parent_id',
         'priority_id', 'requester_id', 'assigned_to', 'assigned_by', 'status',
         'impact', 'urgency', 'type', 'location', 'vessel_name', 'vessel_id',
         'company_id', 'vendor_id', 'due_date', 'first_response_at', 'resolved_at', 'closed_at',

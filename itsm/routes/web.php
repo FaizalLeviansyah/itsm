@@ -97,12 +97,13 @@ Route::middleware('auth')->group(function () {
 
     // Tickets
     Route::get('/my-tickets', [TicketController::class, 'myTickets'])->name('tickets.my'); 
-    Route::resource('tickets', TicketController::class)->only(['index', 'create', 'store', 'show', 'edit', 'update']);
+    Route::resource('tickets', TicketController::class)->only(['index', 'create', 'show', 'edit', 'update']);
+    Route::post('/tickets', [TicketController::class, 'store'])->name('tickets.store')->middleware(\App\Http\Middleware\PreventDuplicateTicketSubmission::class);
     // Route khusus preview / download dari TicketController (tidak mengganggu closure lama)
     Route::get('/tickets/{ticket}/attachments/{attachment}/preview', [TicketController::class, 'downloadAttachment'])->name('tickets.downloadAttachment');
     Route::post('/tickets/{ticket}/assign', [TicketController::class, 'assign'])->name('tickets.assign');
     Route::post('/tickets/{ticket}/status', [TicketController::class, 'updateStatus'])->name('tickets.status');
-    Route::post('/tickets/{ticket}/comment', [TicketController::class, 'addComment'])->name('tickets.comment');
+    Route::post('/tickets/{ticket}/comment', [TicketController::class, 'addComment'])->name('tickets.comment')->middleware(\App\Http\Middleware\PreventDuplicateTicketSubmission::class);
     Route::post('/tickets/{ticket}/reopen', [TicketController::class, 'reopen'])->name('tickets.reopen')->middleware('throttle:1,1');
     
     // ---> TAMBAHKAN BARIS INI DI SINI <---

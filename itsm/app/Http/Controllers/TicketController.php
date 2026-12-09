@@ -353,6 +353,8 @@ class TicketController extends Controller
         // 4. Create Ticket Data (Capture vendor_id safely)
         $ticket = Ticket::create([
             'ticket_number' => Ticket::generateTicketNumber(),
+            'submission_key' => $request->input('submission_key'),
+            'submission_user_id' => Auth::id(),
             'public_token'  => Str::random(40),
             'title'         => $validatedData['title'],
             'description'   => $validatedData['description'],
@@ -451,7 +453,9 @@ class TicketController extends Controller
             'note' => $historyNote,
         ]);
 
-        // 9. Kirim Notifikasi
+        // Send WhatsApp messages individually through the existing queue worker.
+        $this->waService->queueMessages();
+
         // 9. Kirim Notifikasi (Integrasi Lengkap Vendor & On Behalf)
         $ticket->load(['requester', 'priority', 'category', 'company', 'vendor', 'attachments']);
         
@@ -670,6 +674,9 @@ class TicketController extends Controller
 
         $request->validate([
             'status' => 'required|in:open,assigned,in_progress,pending,resolved,closed,cancelled',
+            'resolution_notes' => 'nullable|string',
+            'attachments' => 'nullable|array',
+            'attachments.*' => 'required|image|mimes:jpg,jpeg,png|max:20480',
         ]);
 
         if (Auth::user()->role === 'technician' && $request->status === 'closed') {
@@ -826,6 +833,26 @@ class TicketController extends Controller
 
         $ticket->update($data);
 
+        if ($request->hasFile('attachments')) {
+            $comment = $ticket->comments()->create([
+                'user_id' => Auth::id(),
+                'comment' => $request->resolution_notes ?: 'Status update attachments',
+                'is_internal' => false,
+            ]);
+            foreach ($request->file('attachments') as $file) {
+                $path = $file->store('tickets/' . $ticket->id . '/comments', 'local');
+                $ticket->attachments()->create([
+                    'ticket_comment_id' => $comment->id,
+                    'user_id' => Auth::id(),
+                    'filename' => basename($path),
+                    'original_name' => $file->getClientOriginalName(),
+                    'mime_type' => $file->getMimeType(),
+                    'size' => $file->getSize(),
+                    'path' => $path,
+                ]);
+            }
+        }
+
         TicketHistory::create([
             'ticket_id' => $ticket->id,
             'user_id' => Auth::id(),
@@ -852,6 +879,8 @@ class TicketController extends Controller
             'attachments.*.mimes' => 'File format not allowed. Use JPG, PNG, PDF, Office, ZIP, RAR, or Video.',
             'attachments.*.max' => 'Maximum file size is 20MB per attachment.'
         ]);
+
+        $this->waService->queueMessages();
 
         // ==========================================
         // AUTO-ASSIGN IF STILL UNASSIGNED & COMMENTER IS ADMIN/TECHNICIAN
@@ -880,6 +909,7 @@ class TicketController extends Controller
         // 1. Save comment/reply
         $comment = $ticket->comments()->create([
             'user_id' => auth()->id(),
+            'submission_key' => $request->input('submission_key'),
             'comment' => $request->comment,
             'is_internal' => $request->has('is_internal'),
         ]);

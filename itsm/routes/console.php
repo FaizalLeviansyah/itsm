@@ -24,4 +24,4 @@ Schedule::command('itsm:remind-rating')->dailyAt('09:00');
 Schedule::command('tickets:send-schedule-reminders')->dailyAt('08:00');
 
 // Process Recurring Tickets - Run daily at 01:00 AM
-Schedule::command('tickets:process-recurring')->dailyAt('01:00');
+Schedule::command('tickets:process-recurring')->dailyAt('01:00')->withoutOverlapping();

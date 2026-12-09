@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class TicketComment extends Model
 {
-    protected $fillable = ['ticket_id', 'user_id', 'comment', 'is_internal'];
+    protected $fillable = ['ticket_id', 'user_id', 'comment', 'is_internal', 'submission_key'];
 
     protected $casts = ['is_internal' => 'boolean'];
 

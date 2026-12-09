@@ -541,8 +541,9 @@
 
             <!-- Add Comment -->
             @if(!in_array($ticket->status, ['closed', 'cancelled']))
-            <form action="{{ route('tickets.comment', $ticket) }}" method="POST" class="border-t border-gray-100 pt-5" enctype="multipart/form-data">
+            <form action="{{ route('tickets.comment', $ticket) }}" method="POST" class="border-t border-gray-100 pt-5" enctype="multipart/form-data" data-prevent-double-submit>
                 @csrf
+                <input type="hidden" name="submission_key" value="{{ old('submission_key', (string) \Illuminate\Support\Str::uuid()) }}">
                 @can('manageTickets')
                 @if(isset($cannedResponses) && $cannedResponses->count() > 0)
                 <div class="mb-3 flex flex-wrap gap-1.5">
@@ -559,7 +560,7 @@
                     </div>
                     <div class="flex-1">
                         <textarea name="comment" id="comment-box" rows="3" required class="w-full border border-gray-200 rounded-lg px-4 py-3 text-sm focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500" placeholder="Write a note or reply... (Tip: You can Ctrl+V paste image from WhatsApp directly here!)"></textarea>
-                        <p class="text-[10px] text-brand-600 font-medium mt-1">💡 Tips: Langsung tekan <strong>Ctrl + V</strong> di dalam kotak balasan untuk melampirkan gambar (IMG, PDF, dll.) bahkan tanpa harus di-download terlebih dahulu dari WhatsApp Desktop.</p>
+                        <p class="text-[10px] text-brand-600 font-medium mt-1">💡 Tips: Press immediately <strong>Ctrl + V</strong> in the reply box to attach images (IMG, PDF, etc.) without even having to download them first from WhatsApp Desktop.</p>
 
                         <div class="mt-3">
                             <div class="border-2 border-dashed border-gray-200 rounded-lg p-4 text-center hover:border-brand-400 transition cursor-pointer relative group bg-gray-50/50">
@@ -1014,7 +1015,7 @@
 <div id="status-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/30" onclick="if(event.target===this)this.classList.add('hidden')">
     <div class="bg-white rounded-xl shadow-xl w-full max-w-md p-6">
         <h3 class="text-lg font-semibold text-gray-900 mb-4">Change Status</h3>
-        <form action="{{ route('tickets.status', $ticket) }}" method="POST">
+        <form action="{{ route('tickets.status', $ticket) }}" method="POST" enctype="multipart/form-data">
             @csrf
             <select name="status" required class="w-full border border-gray-200 rounded-lg px-4 py-3 text-sm mb-3">
                 @php
@@ -1032,7 +1033,13 @@
                 </option>
                 @endforeach
             </select>
-            <textarea name="resolution_notes" rows="3" class="w-full border border-gray-200 rounded-lg px-4 py-2.5 text-sm mb-4" placeholder="Resolution notes (optional)..."></textarea>
+            <textarea id="status-notes" name="resolution_notes" rows="3" class="w-full border border-gray-200 rounded-lg px-4 py-2.5 text-sm" placeholder="Resolution notes (required when resolved)..."></textarea>
+            <div id="status-dropzone" class="my-3 rounded-lg border-2 border-dashed border-gray-300 p-3 text-sm text-gray-600">
+                <label for="status-files" class="cursor-pointer text-blue-600 font-medium">Choose images</label> or drag and drop here. You can also paste a screenshot in the notes.
+                <input id="status-files" name="attachments[]" type="file" accept="image/jpeg,image/png" multiple class="block w-full text-xs mt-2">
+                <p class="text-xs text-gray-500 mt-1">JPG or PNG, maximum 20 MB per image.</p>
+                <ul id="status-file-list" class="mt-2 space-y-1"></ul>
+            </div>
             <div class="flex justify-end gap-2">
                 <button type="button" onclick="document.getElementById('status-modal').classList.add('hidden')" class="px-4 py-2 border border-gray-200 rounded-lg text-sm">Cancel</button>
                 <button type="submit" class="px-4 py-2 bg-brand-500 text-white rounded-lg text-sm font-semibold">Update</button>
@@ -1213,6 +1220,46 @@ function setActivityOrder(order) {
 }
 </script>
 <script>
+// Status image attachments: preserve selections from picker, drag/drop and clipboard.
+document.addEventListener('DOMContentLoaded', function() {
+    const input = document.getElementById('status-files');
+    const dropzone = document.getElementById('status-dropzone');
+    const notes = document.getElementById('status-notes');
+    const list = document.getElementById('status-file-list');
+    if (!input || !dropzone || !notes || !list) return;
+    let files = [];
+    function render() {
+        const transfer = new DataTransfer();
+        files.forEach(file => transfer.items.add(file));
+        input.files = transfer.files;
+        list.replaceChildren();
+        files.forEach((file, index) => {
+            const item = document.createElement('li');
+            item.textContent = file.name + ' ';
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.className = 'text-red-600';
+            remove.textContent = 'Remove';
+            remove.addEventListener('click', () => { files.splice(index, 1); render(); });
+            item.appendChild(remove);
+            list.appendChild(item);
+        });
+    }
+    function add(incoming) {
+        const valid = Array.from(incoming).filter(file => ['image/jpeg', 'image/png'].includes(file.type) && file.size <= 20 * 1024 * 1024);
+        if (valid.length !== incoming.length) alert('Only JPG/PNG images up to 20 MB are allowed.');
+        files.push(...valid);
+        render();
+    }
+    input.addEventListener('change', () => add(input.files));
+    dropzone.addEventListener('dragover', event => event.preventDefault());
+    dropzone.addEventListener('drop', event => { event.preventDefault(); add(event.dataTransfer.files); });
+    notes.addEventListener('paste', event => {
+        const images = Array.from(event.clipboardData.files).filter(file => file.type.startsWith('image/'));
+        if (images.length) { event.preventDefault(); add(images); }
+    });
+});
+
 // Fitur Paste Gambar Langsung dari Clipboard (WhatsApp Desktop / Snipping Tool / File Explorer)
 document.addEventListener('DOMContentLoaded', function() {
     const commentBox = document.getElementById('comment-box');

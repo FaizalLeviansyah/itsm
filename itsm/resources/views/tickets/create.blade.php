@@ -30,8 +30,9 @@
     <p class="text-sm text-gray-500 mt-1">Fill in the details below to get technical assistance.</p>
 </div>
 
-<form action="{{ route('tickets.store') }}" method="POST" enctype="multipart/form-data">
+<form action="{{ route('tickets.store') }}" method="POST" enctype="multipart/form-data" data-prevent-double-submit>
     @csrf
+    <input type="hidden" name="submission_key" value="{{ old('submission_key', (string) \Illuminate\Support\Str::uuid()) }}">
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <!-- Main Form (Left 2/3) -->
         <div class="lg:col-span-2 space-y-6">

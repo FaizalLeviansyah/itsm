@@ -8,6 +8,7 @@ use App\Services\WhatsAppService;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class ProcessRecurringTickets extends Command
@@ -59,7 +60,16 @@ class ProcessRecurringTickets extends Command
                 ? $schedDate->copy()->addMinutes(Carbon::parse($old->scheduled_date)->diffInMinutes($old->scheduled_end_date))
                 : null;
 
-            $ticket = Ticket::create([
+            $ticket = DB::transaction(function () use ($old, $schedDate, $endDate) {
+                // Serialize workers for this parent, including independently started commands.
+                Ticket::whereKey($old->id)->lockForUpdate()->firstOrFail();
+                if (Ticket::withTrashed()->where('recurring_parent_id', $old->id)->exists()
+                    || TicketHistory::where('note', "Auto-created recurring from {$old->ticket_number}")->exists()) {
+                    return null;
+                }
+
+                $ticket = Ticket::create([
+                'recurring_parent_id' => $old->id,
                 'ticket_number' => Ticket::generateTicketNumber(),
                 'public_token' => Str::random(40),
                 'title' => $old->title,
@@ -82,6 +92,8 @@ class ProcessRecurringTickets extends Command
                 'field' => 'status', 'new_value' => 'open',
                 'note' => "Auto-created recurring from {$old->ticket_number}",
             ]);
+                return $ticket;
+            });
             return $ticket;
         } catch (\Exception $e) {
             Log::error("Recurring ticket error: " . $e->getMessage());

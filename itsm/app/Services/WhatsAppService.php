@@ -9,14 +9,24 @@ use Illuminate\Support\Facades\Log;
 class WhatsAppService
 {
     protected string $apiUrl;
+    protected string $documentApiUrl;
     protected string $session;
     protected string $defaultTo;
+    protected string $apiKey;
+    protected bool $queueMessages = false;
+
+    public function queueMessages(): void
+    {
+        $this->queueMessages = true;
+    }
 
     public function __construct()
     {
-        $this->apiUrl = env('WA_API_URL', 'https://wa.amarin.biz.id/message/send-text');
-        $this->session = env('WA_SESSION', 'notif');
-        $this->defaultTo = env('WA_DEFAULT_TO', '628563339320');
+        $this->apiUrl = config('services.whatsapp.api_url');
+        $this->documentApiUrl = config('services.whatsapp.document_api_url');
+        $this->session = config('services.whatsapp.session');
+        $this->defaultTo = config('services.whatsapp.default_to');
+        $this->apiKey = (string) config('services.whatsapp.api_key');
     }
 
     /**
@@ -24,6 +34,11 @@ class WhatsAppService
      */
     public function sendMessage(?string $to, string $message)
     {
+        if ($this->queueMessages) {
+            \App\Jobs\SendWhatsAppMessage::dispatch($to, $message);
+            return true;
+        }
+
         $targetNumber = $this->formatPhoneNumber($to);
         
         // Use default number (fallback) if target number is empty
@@ -32,15 +47,42 @@ class WhatsAppService
         }
 
         try {
-            $response = Http::post($this->apiUrl, [
+            $response = Http::connectTimeout(3)->timeout(8)->post($this->apiUrl . '?' . http_build_query(['key' => $this->apiKey]), [
                 'session' => $this->session,
                 'to'      => (string) $targetNumber,
                 'text'    => $message,
             ]);
 
+            if ($response->failed()) {
+                Log::error('WhatsApp Notification HTTP failure', ['status' => $response->status()]);
+                return false;
+            }
             return $response->json();
         } catch (\Exception $e) {
-            Log::error('WhatsApp Notification Error: ' . $e->getMessage());
+            Log::error('WhatsApp Notification Error', ['exception' => get_class($e)]);
+            return false;
+        }
+    }
+
+    /**
+     * Send a publicly accessible document through the WhatsApp API.
+     */
+    public function sendDocument(?string $to, string $url, string $documentName, ?string $caption = null)
+    {
+        $targetNumber = $this->formatPhoneNumber($to) ?: $this->defaultTo;
+
+        try {
+            $response = Http::post($this->documentApiUrl . '?' . http_build_query(['key' => $this->apiKey]), array_filter([
+                'session'       => $this->session,
+                'to'            => (string) $targetNumber,
+                'document_url'  => $url,
+                'document_name' => $documentName,
+                'caption'       => $caption,
+            ], fn ($value) => $value !== null && $value !== ''));
+
+            return $response->json();
+        } catch (\Exception $e) {
+            Log::error('WhatsApp Document Notification Error: ' . $e->getMessage());
             return false;
         }
     }

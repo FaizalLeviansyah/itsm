@@ -423,8 +423,8 @@
         @endif
 
         <!-- Activity & Comments -->
-        <!-- Activity & Comments -->
-        <div class="bg-white rounded-xl border border-gray-100 p-6">
+       <!-- Activity & Comments -->
+        <div class="bg-white rounded-xl border border-gray-100 p-6 overflow-hidden">
             <div class="flex items-center justify-between mb-5">
                 <div class="flex items-center gap-2">
                     <div class="w-8 h-8 bg-gray-100 rounded-lg flex items-center justify-center"><i class="fas fa-history text-gray-500 text-sm"></i></div>
@@ -437,6 +437,60 @@
                 </div>
             </div>
 
+            @php
+    if (!function_exists('formatCommentWithSmartLinks')) {
+        function formatCommentWithSmartLinks(?string $text): string {
+            if (!$text) return '';
+
+            $pattern = '/(https?:\/\/[^\s<"]+)/i';
+            $parts = preg_split($pattern, $text, -1, PREG_SPLIT_DELIM_CAPTURE);
+            $html = '';
+
+            foreach ($parts as $part) {
+                if (preg_match($pattern, $part)) {
+                    // Pisahkan tanda baca di akhir kalimat jika ada (misal titik atau koma)
+                    preg_match('/^(.*?)([.,;:!?)]*)$/', $part, $m);
+                    $url = $m[1] ?? $part;
+                    $trailing = $m[2] ?? '';
+
+                    $parsed = parse_url($url);
+                    $host = $parsed['host'] ?? 'External Link';
+                    $path = $parsed['path'] ?? '';
+                    $cleanPath = trim($path, '/');
+                    $segments = $cleanPath ? explode('/', $cleanPath) : [];
+                    $lastSeg = end($segments) ?: $host;
+
+                    // Potong nama file/segmen agar tampil singkat & rapi
+                    if (strlen($lastSeg) > 28) {
+                        $shortLabel = substr($lastSeg, 0, 14) . '…' . substr($lastSeg, -10);
+                    } else {
+                        $shortLabel = $lastSeg;
+                    }
+
+                    $shortHost = str_replace('www.', '', $host);
+                    if (strlen($shortHost) > 22) {
+                        $shortHost = substr($shortHost, 0, 19) . '…';
+                    }
+
+                    $safeUrl = htmlspecialchars($url, ENT_QUOTES, 'UTF-8');
+                    $safeLabel = htmlspecialchars($shortLabel, ENT_QUOTES, 'UTF-8');
+                    $safeHost = htmlspecialchars($shortHost, ENT_QUOTES, 'UTF-8');
+
+                    $html .= '<a href="' . $safeUrl . '" target="_blank" rel="noopener noreferrer" title="' . $safeUrl . '" '
+                           . 'class="inline-flex items-center gap-2 align-middle my-1 px-2.5 py-1 rounded-lg bg-blue-50/90 hover:bg-blue-100/90 border border-blue-200/80 text-blue-700 transition group max-w-full">'
+                           . '<i class="fas fa-arrow-up-right-from-square text-[10px] text-blue-500 shrink-0"></i>'
+                           . '<span class="font-semibold text-xs truncate">' . $safeLabel . '</span>'
+                           . '<span class="text-[10px] font-medium px-1.5 py-0.5 rounded bg-white/80 text-slate-500 border border-blue-100 shrink-0">' . $safeHost . '</span>'
+                           . '</a>' . e($trailing);
+                } else {
+                    $html .= e($part);
+                }
+            }
+
+            return $html;
+        }
+    }
+@endphp
             <div id="activity-container" class="space-y-4 mb-6" data-order="newest">
                 @php
                     $combinedActivities = collect();
@@ -489,21 +543,21 @@
                                 <p class="text-xs text-gray-400 mt-1">{{ $history->created_at->diffForHumans() }}</p>
                             </div>
                         </div>
-                    @else
+                   @else
                         @php $comment = $activity['data']; @endphp
-                        <div class="activity-item flex gap-3" data-timestamp="{{ $comment->created_at->timestamp }}">
+                        <div class="activity-item flex gap-3 min-w-0" data-timestamp="{{ $comment->created_at->timestamp }}">
                             <!-- Badge Nomor Urut Komentar -->
                             <div class="w-8 h-8 {{ $comment->is_internal ? 'bg-amber-600' : 'bg-gray-700' }} text-white rounded-full flex items-center justify-center font-bold text-xs shrink-0 mt-0.5 shadow-xs">
                                 <span class="activity-num">{{ $itemNumber }}</span>
                             </div>
-                            <div class="flex-1 {{ $comment->is_internal ? 'bg-amber-50 border-amber-100' : 'bg-gray-50 border-gray-100' }} border rounded-lg p-3">
+                            <div class="flex-1 min-w-0 {{ $comment->is_internal ? 'bg-amber-50 border-amber-100' : 'bg-gray-50 border-gray-100' }} border rounded-lg p-3">
                                 <div class="flex items-center gap-2 mb-1">
                                     <span class="text-sm font-medium text-gray-800">{{ $comment->user?->name ?? 'User Non-Aktif' }}</span>
                                     @if($comment->is_internal)<span class="text-[10px] bg-amber-200 text-amber-800 px-1.5 py-0.5 rounded font-medium">Internal</span>@endif
                                     <span class="text-xs text-gray-400">{{ $comment->created_at->diffForHumans() }}</span>
                                 </div>
-                                <p class="text-sm text-gray-700 whitespace-pre-wrap mb-2">{{ $comment->comment }}</p>
-
+                                <div class="text-sm text-gray-700 whitespace-pre-wrap break-words mb-2 leading-relaxed" style="overflow-wrap: anywhere; word-break: break-word;">{!! formatCommentWithSmartLinks($comment->comment) !!}</div>
+                                
                                 @if($comment->attachments && $comment->attachments->count() > 0)
                                 <div class="mt-2 pt-2 border-t border-gray-200/60 flex flex-wrap gap-2">
                                     @foreach($comment->attachments as $att)
@@ -558,33 +612,88 @@
                     <div class="w-8 h-8 bg-brand-100 rounded-full flex items-center justify-center flex-shrink-0">
                         <span class="text-[10px] font-bold text-brand-700">{{ strtoupper(substr(Auth::user()->name, 0, 2)) }}</span>
                     </div>
-                    <div class="flex-1">
-                        <textarea name="comment" id="comment-box" rows="3" required class="w-full border border-gray-200 rounded-lg px-4 py-3 text-sm focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500" placeholder="Write a note or reply... (Tip: You can Ctrl+V paste image from WhatsApp directly here!)"></textarea>
-                        <p class="text-[10px] text-brand-600 font-medium mt-1">💡 Tips: Press immediately <strong>Ctrl + V</strong> in the reply box to attach images (IMG, PDF, etc.) without even having to download them first from WhatsApp Desktop.</p>
+                    <div class="flex-1 min-w-0">
+                        <!-- Wrapper Composer Modern dengan Drag & Drop -->
+                        <div id="comment-composer-wrap" class="border border-gray-200 rounded-xl bg-white focus-within:ring-2 focus-within:ring-brand-500/20 focus-within:border-brand-500 transition overflow-hidden">
+                            <textarea name="comment" id="comment-box" rows="3" required
+                                class="w-full border-0 px-4 pt-3 pb-2 text-sm focus:ring-0 resize-y"
+                                placeholder="Write a note or reply... (Drag files, Ctrl+V paste image, or insert URL below)"></textarea>
 
-                        <div class="mt-3">
-                            <div class="border-2 border-dashed border-gray-200 rounded-lg p-4 text-center hover:border-brand-400 transition cursor-pointer relative group bg-gray-50/50">
-                                <div class="flex flex-col items-center justify-center pointer-events-none gap-1">
-                                    <div class="flex items-center gap-2">
-                                        <i class="fas fa-paperclip text-gray-400 group-hover:text-brand-500 transition"></i>
-                                        <p class="text-xs text-gray-600 font-medium">Click, drag files here, or <span class="text-brand-600 font-bold">Ctrl + V (Paste)</span> image directly</p>
-                                    </div>
-                                    <p class="text-[10px] text-gray-400 font-medium">Support IMG, PDF, ZIP, RAR, Photo, Video, Document</p>
+                            <!-- Inline URL Builder Bar (Hidden by default) -->
+                            <div id="url-inserter-bar" class="hidden mx-3 mb-2 p-2.5 rounded-lg bg-blue-50/70 border border-blue-200/80 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                                <div class="flex items-center gap-1.5 flex-1 min-w-0 bg-white border border-blue-200 rounded-md px-2.5 py-1.5">
+                                    <i class="fas fa-link text-blue-500 text-xs shrink-0"></i>
+                                    <input type="url" id="quick-url-input" placeholder="https://example.com/file-or-link..." class="w-full text-xs border-0 p-0 focus:ring-0 text-gray-800">
                                 </div>
-                                <input type="file" id="comment-file-upload" name="attachments[]" multiple class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" onchange="previewCommentFiles()">
+                                <div class="flex items-center gap-1.5 sm:w-44 bg-white border border-gray-200 rounded-md px-2.5 py-1.5">
+                                    <i class="fas fa-tag text-gray-400 text-[10px] shrink-0"></i>
+                                    <input type="text" id="quick-url-label" placeholder="Label (optional)" class="w-full text-xs border-0 p-0 focus:ring-0 text-gray-700">
+                                </div>
+                                <div class="flex items-center gap-1.5 shrink-0">
+                                    <button type="button" onclick="insertQuickUrl()" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-md transition cursor-pointer">
+                                        Insert
+                                    </button>
+                                    <button type="button" onclick="toggleUrlInserter(false)" class="p-1.5 text-gray-400 hover:text-gray-600 rounded-md transition cursor-pointer" title="Close">
+                                        <i class="fas fa-times text-xs"></i>
+                                    </button>
+                                </div>
                             </div>
-                            <div id="comment-file-preview-container" class="mt-3 flex flex-wrap gap-2 hidden"></div>
+
+                            <!-- Preview File Terpilih -->
+                            <div id="comment-file-preview-container" class="px-3 pb-2.5 flex flex-wrap gap-2 hidden"></div>
+
+                           <!-- Bottom Mini Toolbar (Attach Icon + URL Icon + Shortcut Info) -->
+                            <div class="px-3 py-2 bg-gray-50/80 border-t border-gray-100 flex flex-wrap items-center justify-between gap-2">
+                                <div class="flex items-center gap-1.5">
+                                    <!-- Hidden File Input -->
+                                    <input type="file" id="comment-file-upload" name="attachments[]" multiple class="hidden" onchange="previewCommentFiles()">
+
+                                    <!-- Tombol Attach File Logo Kecil -->
+                                    <button type="button" onclick="document.getElementById('comment-file-upload').click()"
+                                        class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-gray-600 hover:text-brand-700 hover:bg-brand-50 border border-transparent hover:border-brand-200 transition cursor-pointer"
+                                        title="Attach files (IMG, PDF, ZIP, RAR, Doc, Video)">
+                                        <i class="fas fa-paperclip text-xs text-gray-500"></i>
+                                        <span>Attach</span>
+                                        <span id="comment-file-badge" class="hidden ml-0.5 px-1.5 py-0.2 bg-brand-600 text-white text-[10px] font-bold rounded-full">0</span>
+                                    </button>
+
+                                    <span class="h-4 w-px bg-gray-200"></span>
+
+                                    <!-- Tombol Insert URL / Link -->
+                                    <button type="button" onclick="toggleUrlInserter()"
+                                        class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-gray-600 hover:text-blue-700 hover:bg-blue-50 border border-transparent hover:border-blue-200 transition cursor-pointer"
+                                        title="Insert URL / Hyperlink">
+                                        <i class="fas fa-link text-xs text-blue-500"></i>
+                                        <span>URL</span>
+                                    </button>
+                                </div>
+
+                                <span class="text-[10px] text-gray-400 hidden sm:inline">
+                                    <i class="fas fa-bolt text-amber-400 mr-0.5"></i> Drag & drop or <kbd class="px-1 py-0.5 bg-white border border-gray-200 rounded text-[9px] text-gray-600">Ctrl+V</kbd> image
+                                </span>
+                            </div>
                         </div>
 
+                        <!-- Hint Lengkap Ctrl+V & Format File -->
+                        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 mt-1.5 px-0.5">
+                            <p class="text-[10px] text-brand-600 font-medium">
+                                💡 Tips: Press immediately <strong>Ctrl + V</strong> in the reply box to attach images (IMG, PDF, etc.) without even having to download them first from WhatsApp Desktop.
+                            </p>
+                            <span class="text-[10px] text-gray-400">Support IMG, PDF, ZIP, RAR, Photo, Video, Document</span>
+                        </div>
+
+                        <!-- Baris Internal Note & Submit -->
+
+                        <!-- Baris Internal Note & Submit -->
                         <div class="flex items-center justify-between mt-3">
                             @can('manageTickets')
-                            <label class="flex items-center gap-2 text-sm text-gray-500">
+                            <label class="flex items-center gap-2 text-sm text-gray-500 cursor-pointer">
                                 <input type="checkbox" name="is_internal" value="1" class="rounded border-gray-300 text-brand-600 focus:ring-brand-500">
                                 Internal note
                             </label>
                             @else<div></div>@endcan
-                            <button type="submit" class="bg-brand-500 hover:bg-brand-600 text-white px-5 py-2 rounded-lg text-sm font-semibold transition">
-                                Send Reply
+                            <button type="submit" class="bg-brand-500 hover:bg-brand-600 text-white px-5 py-2 rounded-lg text-sm font-semibold transition flex items-center gap-2 cursor-pointer shadow-xs">
+                                <i class="fas fa-paper-plane text-xs"></i> Send Reply
                             </button>
                         </div>
                     </div>
@@ -1150,6 +1259,8 @@ function updateCommentFileInputAndPreview() {
     } else {
         container.classList.add('hidden');
     }
+
+    updateCommentFileBadge();
 }
 </script>
 <script>
@@ -1281,6 +1392,102 @@ document.addEventListener('DOMContentLoaded', function() {
                         event.preventDefault();
                     }
                 }
+            }
+        });
+    }
+});
+
+// Update juga badge angka file di tombol Attach kecil
+function updateCommentFileBadge() {
+    const badge = document.getElementById('comment-file-badge');
+    if (!badge) return;
+    if (selectedCommentFiles.length > 0) {
+        badge.textContent = selectedCommentFiles.length;
+        badge.classList.remove('hidden');
+    } else {
+        badge.classList.add('hidden');
+    }
+}
+
+// Panggil updateCommentFileBadge() di akhir updateCommentFileInputAndPreview()
+
+// Toggle bar input URL cepat
+function toggleUrlInserter(forceState = null) {
+    const bar = document.getElementById('url-inserter-bar');
+    const urlInput = document.getElementById('quick-url-input');
+    if (!bar) return;
+
+    const shouldShow = forceState !== null ? forceState : bar.classList.contains('hidden');
+    bar.classList.toggle('hidden', !shouldShow);
+    if (shouldShow && urlInput) {
+        urlInput.focus();
+    }
+}
+
+// Sisipkan URL (dengan label opsional) ke posisi kursor di textarea
+function insertQuickUrl() {
+    const textarea = document.getElementById('comment-box');
+    const urlInput = document.getElementById('quick-url-input');
+    const labelInput = document.getElementById('quick-url-label');
+    if (!textarea || !urlInput) return;
+
+    let rawUrl = urlInput.value.trim();
+    if (!rawUrl) {
+        urlInput.focus();
+        return;
+    }
+    if (!/^https?:\/\//i.test(rawUrl)) {
+        rawUrl = 'https://' + rawUrl;
+    }
+
+    const label = labelInput ? labelInput.value.trim() : '';
+    const snippet = label ? `${label}: ${rawUrl}` : rawUrl;
+
+    const start = textarea.selectionStart ?? textarea.value.length;
+    const end = textarea.selectionEnd ?? textarea.value.length;
+    const before = textarea.value.substring(0, start);
+    const after = textarea.value.substring(end);
+    const prefix = before && !before.endsWith('\n') && !before.endsWith(' ') ? ' ' : '';
+
+    textarea.value = before + prefix + snippet + ' ' + after;
+    textarea.focus();
+
+    urlInput.value = '';
+    if (labelInput) labelInput.value = '';
+    toggleUrlInserter(false);
+}
+
+// Support Enter di input URL & Drag-and-Drop file langsung di composer
+document.addEventListener('DOMContentLoaded', function() {
+    const urlInput = document.getElementById('quick-url-input');
+    const labelInput = document.getElementById('quick-url-label');
+    [urlInput, labelInput].forEach(el => {
+        if (el) {
+            el.addEventListener('keydown', function(e) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    insertQuickUrl();
+                }
+            });
+        }
+    });
+
+    const composer = document.getElementById('comment-composer-wrap');
+    if (composer) {
+        composer.addEventListener('dragover', function(e) {
+            e.preventDefault();
+            composer.classList.add('border-brand-500', 'bg-brand-50/20');
+        });
+        composer.addEventListener('dragleave', function() {
+            composer.classList.remove('border-brand-500', 'bg-brand-50/20');
+        });
+        composer.addEventListener('drop', function(e) {
+            e.preventDefault();
+            composer.classList.remove('border-brand-500', 'bg-brand-50/20');
+            if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                Array.from(e.dataTransfer.files).forEach(file => selectedCommentFiles.push(file));
+                updateCommentFileInputAndPreview();
+                updateCommentFileBadge();
             }
         });
     }
